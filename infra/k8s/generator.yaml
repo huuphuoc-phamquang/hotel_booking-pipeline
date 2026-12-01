@@ -51,6 +51,7 @@ spec:
           command: ["python", "-m", "generator.stream_gen", "365", "395", "60"]
           env:
             - { name: KAFKA_BOOTSTRAP, value: booking-kafka-bootstrap.data.svc.cluster.local:9092 }
+            - { name: STREAM_TOPICS, value: booking_events }   # quotes không có consumer stream (Spark đọc quotes từ Parquet batch)
             - { name: EVENT_DIR, value: /data/events }
             - { name: GEN_WORKERS, value: "4" }          # lần đầu sinh ~2.900 partition song song; replay chỉ cần 1 CPU
           volumeMounts: [{ name: events, mountPath: /data/events }]
