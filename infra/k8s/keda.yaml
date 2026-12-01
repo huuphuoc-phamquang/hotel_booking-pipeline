@@ -72,6 +72,28 @@ spec:
       metricType: Utilization
       metadata: { value: "60" }
 ---
+# booking-mcp (FastAPI + FastMCP stateless_http) scale theo req/s của /mcp (http_requests_total do Instrumentator ghi,
+# nhãn service từ ServiceMonitor) và CPU (search_policy embed bằng bge-m3 tốn CPU). Helm đặt autoscaled: true.
+# shortcut: ngưỡng 5 req/s/replica và tối đa 4 replica ước lượng theo cluster 12 vCPU, chưa đo; chỉnh sau khi chạy keda_load.sh
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: booking-mcp
+  namespace: agents
+spec:
+  scaleTargetRef: { name: booking-mcp }
+  minReplicaCount: 2
+  maxReplicaCount: 4
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.monitoring:9090
+        query: sum(rate(http_requests_total{service="booking-mcp",handler!~"/metrics|/healthz|/readyz"}[1m]))
+        threshold: "5"
+    - type: cpu
+      metricType: Utilization
+      metadata: { value: "60" }
+---
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:

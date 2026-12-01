@@ -1,6 +1,7 @@
 image: { repository: REGISTRY/agents/booking-mcp }
 module: server
 feastRepo: true
+autoscaled: true                     # KEDA ScaledObject booking-mcp (infra/k8s/keda.yaml) giữ 2–4 replica
 vault: { role: booking-mcp, path: secret/data/agents/booking-mcp }   # WAREHOUSE_DSN, FEAST_PG_*, OTEL_EXPORTER_OTLP_ENDPOINT
 env:
   FEAST_REPO: /feature_repo
