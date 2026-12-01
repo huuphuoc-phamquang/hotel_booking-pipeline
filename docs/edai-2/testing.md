@@ -5,9 +5,9 @@ Unit test, phân lớp tương đương và giá trị biên (EP/BVA), mutation 
 <a id="edai-2-28"></a>
 ## Unit test với Test Coverage > 90%
 
-`edai2/tests/test_server.py` và `edai2/tests/test_cancel_risk.py` kiểm Web API của `booking-mcp` bằng fixture, monkeypatch và respx (giả Feast và KServe); `edai2/tests/test_overbooking.py` kiểm hàm tính `K`.
+`tests/serving/test_server.py` và `tests/serving/test_cancel_risk.py` kiểm Web API của `booking-mcp` bằng fixture, monkeypatch và respx (giả Feast và KServe); `tests/serving/test_overbooking.py` kiểm hàm tính `K`.
 
-Chạy kiểm thử trong container (`python:3.12-slim`): `54` test đạt (`15,99 s`), tổng coverage `95,26%` (`mcp_server/server.py` `95%`, `mcp_server/overbooking.py` `100%`; trên Jenkins Build #19 toàn bộ suite đạt `79` test pass, coverage `96%`–`100%`).
+Chạy kiểm thử trong container (`python:3.12-slim`): `54` test đạt (`15,99 s`), tổng coverage `95,26%` (`serving/mcp_server/server.py` `95%`, `serving/mcp_server/overbooking.py` `100%`; trên Jenkins Build #19 toàn bộ suite đạt `79` test pass, coverage `96%`–`100%`).
 
 ![Unit test và EP/BVA đạt 54/54 test, coverage 95,26%](../images/edai-2/pytest-coverage.png)
 
@@ -16,19 +16,19 @@ Chạy kiểm thử trong container (`python:3.12-slim`): `54` test đạt (`15,
 <a id="edai-2-29"></a>
 ## Thiết kế test theo Equivalence Partitioning & Boundary Value Analysis
 
-Test tham số hoá theo các lớp tương đương và giá trị biên: xác suất trong `[0, 1]` trả về từ KServe, `booking_id`, và `K` (`p = 0` hoặc `1`, không có booking, chi phí `≤ 0`). `tests/test_overbooking.py` dùng Hypothesis để đối chiếu `K` với định nghĩa trực tiếp.
+Test tham số hoá theo các lớp tương đương và giá trị biên: xác suất trong `[0, 1]` trả về từ KServe, `booking_id`, và `K` (`p = 0` hoặc `1`, không có booking, chi phí `≤ 0`). `tests/serving/test_overbooking.py` dùng Hypothesis để đối chiếu `K` với định nghĩa trực tiếp.
 
-Các test `edai2/tests/test_overbooking.py` đều đạt trong lần chạy `54/54` ở trên (ảnh kết quả mục `#edai-2-28`) và trên Jenkins Build #19.
-Chạy riêng `pytest tests/test_overbooking.py -v`: 19/19 test đạt, mỗi lớp tương đương và giá trị biên là một case của
-`parametrize` ([`test_overbooking.py`](../../edai2/tests/test_overbooking.py#L26-L48)).
+Các test `tests/serving/test_overbooking.py` đều đạt trong lần chạy `54/54` ở trên (ảnh kết quả mục `#edai-2-28`) và trên Jenkins Build #19.
+Chạy riêng `pytest tests/serving/test_overbooking.py -v`: 19/19 test đạt, mỗi lớp tương đương và giá trị biên là một case của
+`parametrize` ([`test_overbooking.py`](../../tests/serving/test_overbooking.py#L26-L48)).
 
 ![EP/BVA: các lớp tương đương và giá trị biên trong parametrize](../images/edai-2/ep-bva-parametrize.png)
 
-*Chú thích: Đoạn mã `@pytest.mark.parametrize` trong `tests/test_overbooking.py` thiết kế các ca kiểm thử theo Phân lớp tương đương (EP) và Giá trị biên (BVA).*
+*Chú thích: Đoạn mã `@pytest.mark.parametrize` trong `tests/serving/test_overbooking.py` thiết kế các ca kiểm thử theo Phân lớp tương đương (EP) và Giá trị biên (BVA).*
 
 ![EP/BVA: 19 case parametrize của test_overbooking.py](../images/edai-2/ep-bva-pytest.png)
 
-*Chú thích: Kết quả chạy `pytest tests/test_overbooking.py -v`: toàn bộ `19/19` test case EP/BVA và oracle đều đạt `PASSED`.*
+*Chú thích: Kết quả chạy `pytest tests/serving/test_overbooking.py -v`: toàn bộ `19/19` test case EP/BVA và oracle đều đạt `PASSED`.*
 
 <a id="edai-2-30"></a>
 ## Kiểm thử đột biến (Mutation Testing) với mutmut
@@ -37,7 +37,7 @@ Jenkins chạy mutmut chỉ trên các file thay đổi; `ci/check_mutation_scor
 80%.
 
 Mutmut chạy cục bộ trong container `python:3.12-slim` với `requirements-dev.txt`, chỉ mutate
-`mcp_server/overbooking.py` (file có logic thay đổi gần nhất); đây là lần chạy cục bộ. Trong 46 mutant,
+`serving/mcp_server/overbooking.py` (file có logic thay đổi gần nhất); đây là lần chạy cục bộ. Trong 46 mutant,
 test giết 40 và để sống 6, **mutation score đạt 87,0%** (ngưỡng 80%). Cả 6 mutant sống sót không làm đổi hành vi của `limit`:
 
 - 2 mutant chỉ đổi chuỗi thông báo của `ValueError`.
@@ -48,14 +48,14 @@ test giết 40 và để sống 6, **mutation score đạt 87,0%** (ngưỡng 80
 
 ![mutmut trên overbooking.py: score 87,0%](../images/edai-2/mutmut-overbooking.png)
 
-*Chú thích: Kết quả chạy `mutmut` cục bộ trên `mcp_server/overbooking.py`: trong `46` mutant (lỗi giả) được sinh ra, bộ test giết `40` và chỉ để sống `6` — đạt **mutation score 87,0%** (vượt ngưỡng 80%).*
+*Chú thích: Kết quả chạy `mutmut` cục bộ trên `serving/mcp_server/overbooking.py`: trong `46` mutant (lỗi giả) được sinh ra, bộ test giết `40` và chỉ để sống `6` — đạt **mutation score 87,0%** (vượt ngưỡng 80%).*
 
-Trên Jenkins Build #26, stage `Test` chỉ mutate file thay đổi từ build thành công gần nhất (`mcp_server/overbooking.py`):
+Trên Jenkins Build #26, stage `Test` chỉ mutate file thay đổi từ build thành công gần nhất (`serving/mcp_server/overbooking.py`):
 41/47 mutant bị diệt, 6 sống, mutation score 87,2%, qua ngưỡng 80%.
 
 ![Jenkins: mutmut chỉ chạy trên file thay đổi](../images/edai-2/jenkins-mutmut-start.png)
 
-*Chú thích: Console log Jenkins Build #26 cho thấy stage `Test` tự động phát hiện đúng file thay đổi từ commit trước (`mcp_server/overbooking.py`) để chạy `mutmut` có chọn lọc.*
+*Chú thích: Console log Jenkins Build #26 cho thấy stage `Test` tự động phát hiện đúng file thay đổi từ commit trước (`serving/mcp_server/overbooking.py`) để chạy `mutmut` có chọn lọc.*
 
 ![Jenkins: mutation score 87,2% trên 47 mutant](../images/edai-2/jenkins-mutmut-score.png)
 
@@ -73,7 +73,7 @@ Chạy kiểm thử (`pytest tests/ -k idempotent`): cả 2 property test đều
 
 *Chú thích: Kết quả chạy `pytest tests/ -k idempotent --hypothesis-show-statistics`: cả 2 property test (`test_predict_tool_idempotent`, `test_cancel_risk_idempotent`) vượt qua `50` ví dụ sinh ngẫu nhiên mỗi test, 0 lỗi.*
 
-Ngoài ra, kiểm thử symbolic execution bằng `hypothesis-crosshair` (`@settings(backend="crosshair", max_examples=15)`) cho hàm `limit` trong [`edai2/mcp_server/overbooking.py`](../../edai2/mcp_server/overbooking.py) đạt **15/15 ví dụ, 0 lỗi phản chứng** (`0 <= K <= rooms`).
+Ngoài ra, kiểm thử symbolic execution bằng `hypothesis-crosshair` (`@settings(backend="crosshair", max_examples=15)`) cho hàm `limit` trong [`serving/mcp_server/overbooking.py`](../../serving/mcp_server/overbooking.py) đạt **15/15 ví dụ, 0 lỗi phản chứng** (`0 <= K <= rooms`).
 
 ![Hypothesis với backend CrossHair trên overbooking.limit](../images/edai-2/crosshair-hypothesis.png)
 
@@ -82,7 +82,7 @@ Ngoài ra, kiểm thử symbolic execution bằng `hypothesis-crosshair` (`@sett
 <a id="edai-2-32"></a>
 ## Kiểm thử tải (Load Test) Web API với Locust
 
-[`tests/locustfile.py`](../../edai2/tests/locustfile.py) chạy trên GKE (**100 user**, tăng 10 user/s, **5 phút**, 1 replica `booking-mcp`), gửi tải vào `POST /v1/cancel-risk` (đọc Feast online → gọi KServe) và `/healthz`; báo cáo SLA xuất tại [locust_sla_report.html](locust_sla_report.html).
+[`tests/load/locustfile.py`](../../tests/load/locustfile.py) chạy trên GKE (**100 user**, tăng 10 user/s, **5 phút**, 1 replica `booking-mcp`), gửi tải vào `POST /v1/cancel-risk` (đọc Feast online → gọi KServe) và `/healthz`; báo cáo SLA xuất tại [locust_sla_report.html](locust_sla_report.html).
 
 | Endpoint | Request | Lỗi | RPS | p50 | p95 | p99 | Max |
 |---|---|---|---|---|---|---|---|

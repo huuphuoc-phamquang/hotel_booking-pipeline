@@ -22,13 +22,13 @@ Pipeline `data-pipeline` ([`ci/Jenkinsfile.data`](../../ci/Jenkinsfile.data)) tr
 <a id="edai-2-34"></a>
 ## CI/CD cho MCP Server & Agents (tích hợp Langfuse)
 
-Toàn bộ pipeline `booking-mcp` ([`edai2/ci/Jenkinsfile`](../../edai2/ci/Jenkinsfile), bật `WITH_AGENTS=true`) đã chạy thành công ở **Build #19** (commit `762fa7b`) trên Jenkins (`cicd-vm`, agent chạy trong namespace `ci`):
+Toàn bộ pipeline `booking-mcp` ([`ci/Jenkinsfile.api`](../../ci/Jenkinsfile.api), bật `WITH_AGENTS=true`) đã chạy thành công ở **Build #19** (commit `762fa7b`) trên Jenkins (`cicd-vm`, agent chạy trong namespace `ci`):
 
 - **Secret:** Nạp Artifact Registry (`secret/ci/registry`) và Langfuse (`secret/ci/langfuse`, `https://jp.cloud.langfuse.com`) từ HashiCorp Vault, không lộ giá trị ra log.
 - **Test (4 min 46 s) & Build & push (22 min 15 s):** Pass `79` test case (coverage `mcp_server` + `observability` 96%, `drift-api` 100%), build và push `agents/booking-mcp:762fa7b`.
 - **Deploy APIs (1 min 22 s):** `helm upgrade --install booking-mcp` trong namespace `agents` lên **revision 30 (`STATUS: deployed`)**.
-- **Fetch prompt (1 min 8 s):** lấy 4 system prompt gắn nhãn `production` (`data-agent`, `policy-agent`, `policy-agent-v2`, `coordinator`) từ Langfuse bằng [`ci/render_agents.py`](../../edai2/ci/render_agents.py) ra `build/agents.yaml`.
-- **Deploy agents (47 s):** `kubectl apply -f build/agents.yaml`, chờ `rollout status` thành công và chạy [`ci/publish_agent_card.py`](../../edai2/ci/publish_agent_card.py) đăng ký `MCPServer booking-tools` (`762fa7b`) và `Agent data-agent` (`762fa7b`, `created`) lên `agentregistry` (`Finished: SUCCESS`).
+- **Fetch prompt (1 min 8 s):** lấy 4 system prompt gắn nhãn `production` (`data-agent`, `policy-agent`, `policy-agent-v2`, `coordinator`) từ Langfuse bằng [`ci/render_agents.py`](../../ci/render_agents.py) ra `build/agents.yaml`.
+- **Deploy agents (47 s):** `kubectl apply -f build/agents.yaml`, chờ `rollout status` thành công và chạy [`ci/publish_agent_card.py`](../../ci/publish_agent_card.py) đăng ký `MCPServer booking-tools` (`762fa7b`) và `Agent data-agent` (`762fa7b`, `created`) lên `agentregistry` (`Finished: SUCCESS`).
 
 ![Langfuse Prompts gắn nhãn production cho 4 agent](../images/edai-2/langfuse-prompts.png)
 
@@ -73,10 +73,10 @@ Trong cùng **Build #19** (`WITH_AGENTS=true`, commit `762fa7b`), sau khi `booki
 ## CI/CD cho Stream Feature Jobs
 
 Đã chạy thành công ở **Build #14** của job `data-pipeline` ([`ci/Jenkinsfile.data`](../../ci/Jenkinsfile.data), commit `d48433b`):
-- **Build & push image Flink (Job 1):** Build [`edai1/k8s/flink.Dockerfile`](../../edai1/k8s/flink.Dockerfile) và push `data/flink-booking:d48433b` lên Artifact Registry.
-- **E2E stream (3 min 33 s):** Chạy [`edai1/tests/test_stream_e2e.py`](../../edai1/tests/test_stream_e2e.py) bằng 2 image vừa build (`booking-generator` → Kafka → Flink → PostgreSQL): **3 passed trong 210,25 s** (`test_minute_reconciliation`, `test_dlq_matches_injected_violations`, `test_realtime_feature_written`).
+- **Build & push image Flink (Job 1):** Build [`infra/docker/flink.Dockerfile`](../../infra/docker/flink.Dockerfile) và push `data/flink-booking:d48433b` lên Artifact Registry.
+- **E2E stream (3 min 33 s):** Chạy [`tests/ingestion/test_stream_e2e.py`](../../tests/ingestion/test_stream_e2e.py) bằng 2 image vừa build (`booking-generator` → Kafka → Flink → PostgreSQL): **3 passed trong 210,25 s** (`test_minute_reconciliation`, `test_dlq_matches_injected_violations`, `test_realtime_feature_written`).
 - **Deploy Job 2 (Online Store):** DAG `feast_materialize_realtime` được đóng gói và deploy tự động qua `helm upgrade airflow --atomic` lên **revision 6**.
-- **Deploy Flink Job 1 (Offline Store):** Stage `Deploy Flink Job 1` để `WITH_FLINK_DEPLOY=false` (cluster chưa cài Flink Operator); khi bật trên cluster có Flink Operator sẽ apply [`edai1/k8s/flink.yaml`](../../edai1/k8s/flink.yaml) và chờ `lifecycleState=STABLE`.
+- **Deploy Flink Job 1 (Offline Store):** Stage `Deploy Flink Job 1` để `WITH_FLINK_DEPLOY=false` (cluster chưa cài Flink Operator); khi bật trên cluster có Flink Operator sẽ apply [`infra/k8s/flink.yaml`](../../infra/k8s/flink.yaml) và chờ `lifecycleState=STABLE`.
 
 ![Jenkins Stage View: data-pipeline build #12–#14](../images/edai-2/jenkins-data-stage-view.png)
 

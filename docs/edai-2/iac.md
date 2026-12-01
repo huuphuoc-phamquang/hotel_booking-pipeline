@@ -5,9 +5,9 @@ Terraform dựng hạ tầng GKE; Ansible cấu hình VM.
 <a id="edai-2-44"></a>
 ## Terraform dựng hạ tầng GKE và Cloud Services
 
-`iac/modules/{network,gke,registry,budget}` và `iac/envs/dev` dựng VPC với Cloud NAT, GKE với node
+`infra/terraform/modules/{network,gke,registry,budget}` và `infra/terraform/envs/dev` dựng VPC với Cloud NAT, GKE với node
 private, pool CPU spot, pool GPU L4 (tối thiểu 0 node), Artifact Registry và cảnh báo ngân sách. Hạ tầng được dựng bằng
-`terraform apply` trong `iac/envs/dev` (project `hotel-booking-edai`, asia-southeast1).
+`terraform apply` trong `infra/terraform/envs/dev` (project `hotel-booking-edai`, asia-southeast1).
 
 Chạy lại `terraform apply` báo `No changes`: hạ tầng thật khớp code, không có thay đổi tay
 ngoài Terraform. Output gồm cluster `booking-ai` và registry `asia-southeast1-docker.pkg.dev/hotel-booking-edai/booking`.
@@ -17,7 +17,7 @@ Artifact Registry).
 
 ![terraform apply](../images/edai-2/terraform-apply.png)
 
-*Chú thích: Output chạy lại `terraform apply` trong `iac/envs/dev` báo `No changes`: chứng minh hạ tầng GKE thực tế khớp 100% với code Terraform.*
+*Chú thích: Output chạy lại `terraform apply` trong `infra/terraform/envs/dev` báo `No changes`: chứng minh hạ tầng GKE thực tế khớp 100% với code Terraform.*
 
 ![terraform state list](../images/edai-2/terraform-state.png)
 
@@ -26,7 +26,7 @@ Artifact Registry).
 <a id="edai-2-45"></a>
 ## Ansible cấu hình VM và triển khai dịch vụ CI/CD
 
-Playbook `iac/ansible/site.yml` (role `common`, `docker`, `vault`, `jenkins`) chạy lên VM `cicd-vm`
+Playbook `infra/ansible/site.yml` (role `common`, `docker`, `vault`, `jenkins`) chạy lên VM `cicd-vm`
 (e2-medium spot, Ubuntu 22.04, subnet `booking-gke`; firewall `booking-cicd-allow` chỉ mở cổng 22, 8080, 8200 cho IP
 của nhóm). Ansible chạy trong container `python:3.11-slim` trên laptop (ansible-core 2.18, collection `community.docker`,
 `community.general` theo `requirements.yml`), SSH bằng key riêng nằm ngoài repo.

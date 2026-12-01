@@ -7,7 +7,7 @@
 
 `booking-mcp` xây dựng trên FastAPI với pydantic validation cho toàn bộ input/output của REST và MCP tool (`BookingFeatures`, `RiskRequest`, `CancelRisk`, `BatchRisk`, `OverbookingProposal`). Tool `predict_cancellation` đọc feature từ Feast online rồi gọi KServe `cancel-risk`; cùng logic này được mở qua REST `/v1/cancel-risk` và `/v1/cancel-risk/batch`.
 
-Hai probe `/healthz` (liveness) và `/readyz` (readiness — chỉ trả `200` khi đọc được online store) hoạt động đúng trên GKE (namespace `agents`, Helm chart `helm/api`). Request sai schema (`booking_id` âm, sai kiểu chuỗi, thiếu trường) bị pydantic chặn ngay với mã `422`.
+Hai probe `/healthz` (liveness) và `/readyz` (readiness — chỉ trả `200` khi đọc được online store) hoạt động đúng trên GKE (namespace `agents`, Helm chart `infra/helm/api`). Request sai schema (`booking_id` âm, sai kiểu chuỗi, thiếu trường) bị pydantic chặn ngay với mã `422`.
 
 ![Healthcheck, validation và async của booking-mcp](../images/edai-2/booking-mcp-api-checks.png)
 
@@ -27,7 +27,7 @@ chế vì cả 50 lời gọi cùng đọc online store qua một pod và một 
 <a id="edai-2-18"></a>
 ## Triển khai MCP Server lên Kubernetes bằng Helm (RollingUpdate & Rollback)
 
-Chart chung `helm/api` (`values-booking-mcp.yaml`) dùng RollingUpdate với `maxSurge: 1`, `maxUnavailable: 0`, và
+Chart chung `infra/helm/api` (`values-booking-mcp.yaml`) dùng RollingUpdate với `maxSurge: 1`, `maxUnavailable: 0`, và
 readiness probe `/readyz`: pod mới chỉ nhận traffic khi đọc được online store, pod cũ chỉ bị gỡ khi pod mới đã Ready.
 Jenkins deploy bằng `helm upgrade --install --atomic --timeout 5m`, nên nếu pod mới không Ready kịp, Helm tự rollback về
 revision trước. Phép thử chạy trên GKE: upgrade booking-mcp sang một image tag không tồn tại với
@@ -44,14 +44,14 @@ Upgrade thất bại sau 90 giây vì pod mới không kéo được image, và 
 <a id="edai-2-19"></a>
 ## Triển khai data-agent với multi-replica và auto-scale (KEDA)
 
-data-agent ([`agents/agents-gke.yaml`](../../edai2/agents/agents-gke.yaml)) dùng MCP server booking-mcp qua
+data-agent ([`agents/agents-gke.yaml`](../../agents/agents-gke.yaml)) dùng MCP server booking-mcp qua
 RemoteMCPServer `booking-tools-data` (route `/mcp` của agentgateway, token role `data-agent`) và chỉ được cấp tool
 `get_booking_features`. Hỏi về cặp khách 18766768 và khách sạn 8528, agent gọi tool với đúng hai mã rồi trả lời theo
 số liệu online store (1 booking 90 ngày, tỉ lệ huỷ 0%; khách sạn 44 booking 7 ngày, tỉ lệ huỷ 30 ngày 17,24%).
 
-Autoscale dùng **KEDA 2.20.2** ([`k8s/keda.yaml`](../../edai2/k8s/keda.yaml)): mỗi agent chạy tối thiểu **2** và tối đa **4 replica**, trigger theo RPS từ Prometheus trên route A2A của `agentgateway`.
+Autoscale dùng **KEDA 2.20.2** ([`infra/k8s/keda.yaml`](../../infra/k8s/keda.yaml)): mỗi agent chạy tối thiểu **2** và tối đa **4 replica**, trigger theo RPS từ Prometheus trên route A2A của `agentgateway`.
 
-Khi chạy kiểm thử tải [`tests/keda_load.sh`](../../edai2/tests/keda_load.sh) (~10 req/s trong 150 s), `data-agent` tự scale từ `2/2` lên **`4/4 Ready` sau 40 giây**, và tự thu gọn về `2` sau 5 phút hết tải.
+Khi chạy kiểm thử tải [`tests/load/keda_load.sh`](../../tests/load/keda_load.sh) (~10 req/s trong 150 s), `data-agent` tự scale từ `2/2` lên **`4/4 Ready` sau 40 giây**, và tự thu gọn về `2` sau 5 phút hết tải.
 
 ![kagent UI: data-agent gọi get_booking_features](../images/edai-2/kagent-data-agent.png)
 
@@ -64,7 +64,7 @@ Khi chạy kiểm thử tải [`tests/keda_load.sh`](../../edai2/tests/keda_load
 <a id="edai-2-20"></a>
 ## Chạy Agent trong Sandbox (Agent Substrate)
 
-Hệ thống triển khai **Agent Substrate 1.0.1** kết hợp **kagent 1.0.1** (manifest đầy đủ tại [`edai2/k8s/agent-substrate-v1.yaml`](../../edai2/k8s/agent-substrate-v1.yaml)) để cô lập toàn bộ 4 agent ở cả lớp runtime và mạng:
+Hệ thống triển khai **Agent Substrate 1.0.1** kết hợp **kagent 1.0.1** (manifest đầy đủ tại [`infra/k8s/agent-substrate-v1.yaml`](../../infra/k8s/agent-substrate-v1.yaml)) để cô lập toàn bộ 4 agent ở cả lớp runtime và mạng:
 
 - **Runtime Sandbox gVisor:** cô lập tiến trình agent trong user-space kernel gVisor trên `WorkerPool/agents-warm` thay vì chạy trực tiếp trên host kernel.
 - **L7 Egress Allowlist (`EgressPolicy`):** toàn bộ lưu lượng ra từ sandbox đi qua proxy mTLS và chỉ được phép gọi tới `vllm-booking` và `agentgateway` (cả 4 agent đều đạt `EgressPoliciesApplied=True`).
@@ -77,7 +77,7 @@ Hệ thống triển khai **Agent Substrate 1.0.1** kết hợp **kagent 1.0.1**
 <a id="edai-2-21"></a>
 ## Đăng ký data-agent lên agentregistry
 
-Script [`ci/publish_agent_card.py`](../../edai2/ci/publish_agent_card.py) lấy A2A agent card trực tiếp từ kagent controller (tránh gọi qua route `/a2a/policy-agent` đang chia 50/50), tạo bản khai báo `Agent` kèm `MCPServer` `booking-tools` gắn tag theo commit deploy rồi gửi `POST /v0/apply` lên `agentregistry`. Stage `Deploy agents` trong [`ci/Jenkinsfile`](../../edai2/ci/Jenkinsfile) tự động chạy bước này cho cả 4 agent sau mỗi lần rollout.
+Script [`ci/publish_agent_card.py`](../../ci/publish_agent_card.py) lấy A2A agent card trực tiếp từ kagent controller (tránh gọi qua route `/a2a/policy-agent` đang chia 50/50), tạo bản khai báo `Agent` kèm `MCPServer` `booking-tools` gắn tag theo commit deploy rồi gửi `POST /v0/apply` lên `agentregistry`. Stage `Deploy agents` trong [`ci/Jenkinsfile`](../../ci/Jenkinsfile.api) tự động chạy bước này cho cả 4 agent sau mỗi lần rollout.
 
 Kết quả chạy thủ công và qua Jenkins Build #19 (`WITH_AGENTS=true`) đều đăng ký thành công `data-agent` (tool `get_booking_features`) cùng MCP server `booking-tools` lên registry.
 

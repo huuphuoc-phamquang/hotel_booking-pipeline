@@ -41,10 +41,10 @@ Trước drift, xác suất dự báo lệch xác suất thật dưới `0,05` �
 Tool `propose_overbooking` tính K cho từng khách sạn × đêm bằng phân phối Poisson-binomial chính xác trên xác suất
 huỷ trong `gold.booking_risk`, với ngưỡng c_spoil / (c_spoil + c_walk), rồi so với số phòng trong `gold.hotel_rooms`.
 Tool này chỉ đề xuất. Việc ghi K bằng `apply_overbooking` nằm trong `requireApproval` của policy-agent
-([`agents/agents-gke.yaml`](../../edai2/agents/agents-gke.yaml)), nên kagent dừng lời gọi cho tới khi người
+([`agents/agents-gke.yaml`](../../agents/agents-gke.yaml)), nên kagent dừng lời gọi cho tới khi người
 duyệt bấm Approve hoặc Reject.
 
-Kiểm chứng trên GKE: khi gọi `apply_overbooking(8528, 2025-01-29, 1)`, kagent tạm dừng ở trạng thái *Approval required* (`input-required` qua A2A) và chỉ ghi vào `gold.overbooking_limits` sau khi người quản lý bấm **Approve**. Toàn bộ logic tính `K` đã được kiểm thử biên và bất biến trong [`tests/test_overbooking.py`](../../edai2/tests/test_overbooking.py).
+Kiểm chứng trên GKE: khi gọi `apply_overbooking(8528, 2025-01-29, 1)`, kagent tạm dừng ở trạng thái *Approval required* (`input-required` qua A2A) và chỉ ghi vào `gold.overbooking_limits` sau khi người quản lý bấm **Approve**. Toàn bộ logic tính `K` đã được kiểm thử biên và bất biến trong [`tests/serving/test_overbooking.py`](../../tests/serving/test_overbooking.py).
 
 ![Approval required cho apply_overbooking](../images/edai-2/kagent-hitl-approval.png)
 

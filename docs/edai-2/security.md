@@ -5,7 +5,7 @@ Quản lý secret tập trung bằng HashiCorp Vault.
 <a id="edai-2-54"></a>
 ## Quản lý secret tập trung với HashiCorp Vault
 
-Vault 1.20.1 cài bằng Helm trên GKE kèm Vault Agent Injector (cấu hình tại [`edai2/k8s/vault-values.yaml`](../../edai2/k8s/vault-values.yaml)). Script [`edai2/k8s/vault-setup.sh`](../../edai2/k8s/vault-setup.sh) khởi tạo KV v2, bật xác thực Kubernetes và cấp cho `booking-mcp` policy chỉ đọc (`read`) trên đúng đường dẫn secret của nó.
+Vault 1.20.1 cài bằng Helm trên GKE kèm Vault Agent Injector (cấu hình tại [`infra/k8s/vault-values.yaml`](../../infra/k8s/vault-values.yaml)). Script [`infra/k8s/vault-setup.sh`](../../infra/k8s/vault-setup.sh) khởi tạo KV v2, bật xác thực Kubernetes và cấp cho `booking-mcp` policy chỉ đọc (`read`) trên đúng đường dẫn secret của nó.
 
 Toàn bộ secret của `booking-mcp` (DSN warehouse, Feast, OTLP) được chuyển từ Kubernetes Secret sang Vault và bơm tự động vào pod qua Vault Agent Injector. Sau khi xoá Kubernetes Secret cũ (`booking-mcp-env`), pod vẫn `Ready` và **12/12** lời gọi MCP/REST thành công.
 
@@ -32,7 +32,7 @@ Toàn bộ secret của `booking-mcp` (DSN warehouse, Feast, OTLP) được chuy
 
 ## Service-to-service mTLS & AuthorizationPolicy (Istio)
 
-Namespace `ml` bật `istio-injection=enabled`, áp dụng [`edai2/k8s/istio-authz.yaml`](../../edai2/k8s/istio-authz.yaml) (`PeerAuthentication` chế độ `STRICT` và `AuthorizationPolicy` chỉ cho `knative-eventing` gọi `drift-api`, chỉ `agents/sa/booking-mcp` gọi `cancel-risk`). Khi gọi thử từ pod không được cấp quyền trong `ml`, Envoy trả **`HTTP/1.1 403 Forbidden`** (`RBAC: access denied`):
+Namespace `ml` bật `istio-injection=enabled`, áp dụng [`infra/k8s/istio-authz.yaml`](../../infra/k8s/istio-authz.yaml) (`PeerAuthentication` chế độ `STRICT` và `AuthorizationPolicy` chỉ cho `knative-eventing` gọi `drift-api`, chỉ `agents/sa/booking-mcp` gọi `cancel-risk`). Khi gọi thử từ pod không được cấp quyền trong `ml`, Envoy trả **`HTTP/1.1 403 Forbidden`** (`RBAC: access denied`):
 
 ![Istio AuthorizationPolicy trả 403 RBAC: access denied](../images/edai-2/istio-authz-403.png)
 

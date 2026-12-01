@@ -28,7 +28,7 @@ Bài toán gồm hai tầng, tầng sau dùng kết quả của tầng trước.
 | Tầng | Đầu vào | Đầu ra | Thành phần |
 |---|---|---|---|
 | Dự báo | thuộc tính của một booking, lịch sử của khách và của khách sạn | xác suất huỷ $p_i$ của booking đó | model `cancel-risk` (XGBoost) phục vụ bằng KServe; tool `predict_cancellation` của `booking-mcp` lấy feature từ Feast online rồi gọi KServe |
-| Quyết định | các $p_i$ của mọi booking đang giữ phòng cho một `hotel × stay_date`, cùng hai chi phí | số phòng bán vượt $K$ | `mcp_server/overbooking.py`, tool `propose_overbooking` |
+| Quyết định | các $p_i$ của mọi booking đang giữ phòng cho một `hotel × stay_date`, cùng hai chi phí | số phòng bán vượt $K$ | `serving/mcp_server/overbooking.py`, tool `propose_overbooking` |
 
 Hai điểm cần lưu ý về phạm vi:
 
@@ -242,7 +242,7 @@ câu hỏi cho policy-agent và data-agent; các agent gọi tool qua agentgatew
 - **Không tự động hoá vòng đời model.** Không phát hiện drift tự động, không canary giữa hai phiên bản model (mục 6);
   A/B chỉ áp cho agent và phiên bản LLM trên nền tảng LLM.
 - **Một PostgreSQL dùng chung.** Trên môi trường demo GKE, một pod PostgreSQL (2 CPU, 8Gi RAM, PVC 200Gi,
-  `edai1/k8s/storage.yaml`) đồng thời phục vụ Gold (~140 triệu dòng), offline và online store của Feast, pgvector,
+  `infra/k8s/storage.yaml`) đồng thời phục vụ Gold (~140 triệu dòng), offline và online store của Feast, pgvector,
   sink của Flink, catalog Iceberg, metadata của Airflow và MLflow. Truy vấn OLAP nặng hoặc backfill có thể làm chậm
   đường đọc online của booking-mcp. Khi triển khai thật nên tách ít nhất online store và metadata của các công cụ
   sang instance riêng, chuyển Gold sang kho phân tích (vd. BigQuery) hoặc dùng read replica.

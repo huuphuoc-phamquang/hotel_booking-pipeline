@@ -1,0 +1,6 @@
+*
+!orchestration/dags/
+!warehouse/sql/
+!governance/
+!ml/feature_repo/
+**/__pycache__

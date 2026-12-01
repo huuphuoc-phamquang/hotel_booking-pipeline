@@ -5,7 +5,7 @@ Thiết kế bảng theo zone, dimension SCD2, bảng feature, quan hệ dim–f
 <a id="edai-1-34"></a>
 ## Sơ đồ bảng dữ liệu qua các zone (Bronze, Silver, Gold)
 
-ERD của ba tầng (Bronze `raw_`, Silver `stg_`, Gold) được xuất bằng DBeaver (kèm bản Mermaid thu gọn bên dưới mỗi ảnh). Trên GKE, DataHub tự động nạp schema qua 3 recipe (`s3`, `iceberg`, `postgres`) và gắn mô tả cùng tag phân tầng cho đủ 26 bảng (`tests/test_datahub_recipes.py` kiểm tra tên bảng khớp với lineage).
+ERD của ba tầng (Bronze `raw_`, Silver `stg_`, Gold) được xuất bằng DBeaver (kèm bản Mermaid thu gọn bên dưới mỗi ảnh). Trên GKE, DataHub tự động nạp schema qua 3 recipe (`s3`, `iceberg`, `postgres`) và gắn mô tả cùng tag phân tầng cho đủ 26 bảng (`tests/governance/test_datahub_recipes.py` kiểm tra tên bảng khớp với lineage).
 
 Lọc theo tag zone trên DataHub ra đủ 26 bảng: 8 bảng Bronze trên S3, 2 bảng Silver trên Iceberg, 16 bảng
 Gold trên PostgreSQL. Tab Columns của bảng Gold hiện khoá chính và khoá ngoại. Bronze và Silver là file Parquet và bảng
@@ -295,13 +295,13 @@ erDiagram
 | `overbooking_limits` | số phòng bán vượt K đã được revenue manager duyệt |
 | `stream_bookings_1m` | số booking từng phút do Flink đếm, dùng để đối soát stream với batch |
 | `stream_late_bookings` | event tới trễ hơn watermark cộng allowed lateness (side output của Flink) |
-| `stg_bookings`, `stg_customers`, `stg_hotel_changes` | bảng trung chuyển của DP2: Spark ghi thay đổi trong ngày qua JDBC, sau đó `sql/dp2_upsert_gold.sql` nạp vào dim và fact; không có trong ERD vì ghi đè mỗi lần chạy |
+| `stg_bookings`, `stg_customers`, `stg_hotel_changes` | bảng trung chuyển của DP2: Spark ghi thay đổi trong ngày qua JDBC, sau đó `warehouse/sql/dp2_upsert_gold.sql` nạp vào dim và fact; không có trong ERD vì ghi đè mỗi lần chạy |
 
 <a id="edai-1-35"></a>
 ## Bảng Dimension áp dụng SCD Type 2
 
-`dim_hotel` có `valid_from_ts`, `valid_to_ts`, `is_current`, cập nhật bằng `sql/dp2_upsert_gold.sql`.
-`tests/test_gold_sql.py` chạy 40 ngày trên Postgres thật và xác nhận bốn điều: mỗi khách sạn có số phiên bản bằng 1 cộng
+`dim_hotel` có `valid_from_ts`, `valid_to_ts`, `is_current`, cập nhật bằng `warehouse/sql/dp2_upsert_gold.sql`.
+`tests/warehouse/test_gold_sql.py` chạy 40 ngày trên Postgres thật và xác nhận bốn điều: mỗi khách sạn có số phiên bản bằng 1 cộng
 số lần đổi giá; mỗi khách sạn có đúng một bản hiện hành; fact trỏ đúng phiên bản tại thời điểm đặt; chạy lại cùng ngày
 không làm thay đổi dữ liệu. Trên GKE, DP1–DP3 được backfill cho 2025-01-01 → 2025-01-13.
 
@@ -323,7 +323,7 @@ ngày trỏ đúng `hotel_key` của phiên bản còn hiệu lực ngày đó:
 ## Bảng Feature Store với cột event_timestamp và created
 
 Ba bảng feature `feat_customer_booking_stats`, `feat_hotel_demand`, `feat_hotel_realtime` trong
-`schema/gold_schema.sql` đều có hai cột `event_timestamp` (thời điểm feature có hiệu lực) và `created` (thời điểm ghi).
+`warehouse/schema/gold_schema.sql` đều có hai cột `event_timestamp` (thời điểm feature có hiệu lực) và `created` (thời điểm ghi).
 DP3 ghi hai bảng đầu, Flink ghi `feat_hotel_realtime`. Phép kiểm chạy trên Postgres của GKE, sau
 backfill DP1–DP3 và lần chạy Flink.
 
@@ -334,7 +334,7 @@ backfill DP1–DP3 và lần chạy Flink.
 <a id="edai-1-37"></a>
 ## Quan hệ giữa bảng Dimension và Fact
 
-`schema/gold_schema.sql` khai báo hai khoá ngoại của `fact_bookings`: tới `dim_hotel` (`hotel_key`) và
+`warehouse/schema/gold_schema.sql` khai báo hai khoá ngoại của `fact_bookings`: tới `dim_hotel` (`hotel_key`) và
 `dim_customer` (`customer_key`). Recipe postgres của DataHub đọc được khoá ngoại khi ingest schema.
 
 Trên DataHub, tab Columns của `fact_bookings` đánh dấu `booking_id` là Primary Key, `hotel_key` và
@@ -373,7 +373,7 @@ erDiagram
 ```
 
 - Fact trỏ tới dim bằng surrogate key (`hotel_key`, `customer_key`), không bằng natural key.
-- Với `dim_hotel` (SCD2), `sql/dp2_upsert_gold.sql` chọn phiên bản bằng join theo khoảng: `created_at` của booking nằm
+- Với `dim_hotel` (SCD2), `warehouse/sql/dp2_upsert_gold.sql` chọn phiên bản bằng join theo khoảng: `created_at` của booking nằm
   trong `[valid_from_ts, valid_to_ts)`. Nhờ vậy, mỗi booking giữ đúng giá niêm yết tại thời điểm đặt.
 - Các bảng `feat_*`, `booking_risk`, `hotel_rooms` nối với dim qua natural key (`hotel_id`, `customer_id`) và không khai
   báo khoá ngoại, vì chúng được ghi bởi job khác (DP3, Flink, `score_bookings`) và đọc theo natural key.

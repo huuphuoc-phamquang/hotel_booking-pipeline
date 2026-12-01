@@ -12,7 +12,7 @@ Bản baseline của `silver_quotes` (`silver_quotes.py hotel_baseline`) join `q
   - Bảng danh mục khách sạn `raw_hotels` (**50.000 dòng**).
 - **Hạ tầng chạy (GKE):** 6 máy ảo Spot (`n2-standard-8`, tổng 6 executor × 6 core × 18 GB RAM), gắn Local SSD để chứa dữ liệu tạm khi shuffle.
 - **Cấu hình Spark:** chia thành `1.500` partition khi join (`spark.sql.shuffle.partitions = 1500`) và dùng `sink = noop` (không ghi kết quả ra đĩa để đo thuần tốc độ xử lý join, tránh thời gian ghi lên MinIO làm nhiễu phép so sánh).
-- **Đo:** số liệu trong bảng rút từ event log Spark trên MinIO bằng `spark_jobs/event_log_stats.py`.
+- **Đo:** số liệu trong bảng rút từ event log Spark trên MinIO bằng `processing/spark/event_log_stats.py`.
 
 Khi join `quotes ⋈ hotels` chỉ theo `hotel_id` (`hotel_baseline`), lệch phân phối (Zipf `a = 0,8`, khách sạn có nhiều lượt xem nhất chiếm khoảng 2,6% lượt xem) dồn **348.457.885 dòng, 9,78 GB vào một partition, gấp 47 lần trung vị** (6,7 triệu dòng, 212 MB). Một task straggler chạy tới **357,7 s** (trong khi trung vị chỉ **5,5 s**), gây spill **119,9 GB**; cả ứng dụng mất **1.084 s**.
 
@@ -39,8 +39,8 @@ Các bước phân tích và tối ưu:
 Từ mốc `2025-07-01`, schema bảng `bookings` chuyển từ **v1** sang **v2** (đổi tên cột `room_type` → `room_category` và thêm cột mới `channel`):
 
 - **Cách xử lý (`silver_bookings.py`):** hàm `read_bookings` bật `mergeSchema` khi đọc Parquet và gộp hai cột bằng `coalesce(room_category, room_type)` để đưa toàn bộ dữ liệu về cùng một lược đồ.
-- **Kiểm thử cục bộ:** `tests/test_silver_bookings.py` chạy PySpark trên dữ liệu qua mốc `2025-07-01` để xác minh không mất dòng.
-- **Kiểm chứng trên dữ liệu thật (GKE):** job `spark_jobs/bookings_quality.py` (dùng đúng `read_bookings` và `dedup_bookings`) chạy 6 luồng CPU ngay trong 1 pod `bookings-quality` (mất **6 phút 10 giây**) trên toàn bộ `s3a://landing/bookings` (**395 ngày**, `6.320` file, **3,5 GiB**).
+- **Kiểm thử cục bộ:** `tests/processing/test_silver_bookings.py` chạy PySpark trên dữ liệu qua mốc `2025-07-01` để xác minh không mất dòng.
+- **Kiểm chứng trên dữ liệu thật (GKE):** job `processing/spark/bookings_quality.py` (dùng đúng `read_bookings` và `dedup_bookings`) chạy 6 luồng CPU ngay trong 1 pod `bookings-quality` (mất **6 phút 10 giây**) trên toàn bộ `s3a://landing/bookings` (**395 ngày**, `6.320` file, **3,5 GiB**).
 
 | Phiên bản (theo `dt`) | Số dòng | `room_type` có giá trị | `room_category` có giá trị | `channel` có giá trị |
 |---|---|---|---|---|
@@ -58,8 +58,8 @@ null ở 70.855.735 dòng v1, vì đây là cột mới của v2 mà dữ liệu
 ## Xử lý các lỗi dữ liệu offline khác (trùng lặp, ép kiểu, giá trị âm)
 
 `dedup_bookings` khử trùng theo `idempotency_key` bằng `row_number` sắp theo `created_at`.
-`tests/test_silver_bookings.py` kiểm tra cục bộ rằng mỗi `idempotency_key` còn một dòng và `status` khớp kết cục do
-generator sinh. Trên dữ liệu thật, phép đo dùng cùng lần chạy `spark_jobs/bookings_quality.py` ở mục schema evolution.
+`tests/processing/test_silver_bookings.py` kiểm tra cục bộ rằng mỗi `idempotency_key` còn một dòng và `status` khớp kết cục do
+generator sinh. Trên dữ liệu thật, phép đo dùng cùng lần chạy `processing/spark/bookings_quality.py` ở mục schema evolution.
 
 | | Số dòng |
 |---|---|
@@ -74,7 +74,7 @@ nhỏ nhất). Ảnh output ở mục schema evolution.
 <a id="edai-1-15"></a>
 ## Tích hợp Spark Job vào Airflow Pipeline (DP2)
 
-Trên GKE, DAG `dp2_bronze_to_gold` xử lý dữ liệu theo từng ngày. Đầu tiên, task `silver_bookings` đẩy job Spark lên Kubernetes để đọc dữ liệu của ngày và gộp vào bảng Iceberg ở tầng Silver (đã đối chiếu khớp với chạy toàn bảng trong `tests/test_silver_bookings.py`). Khi pod Spark chạy xong (`exit code: 0`), `stage_gold` và `upsert_gold` tiếp tục đẩy dữ liệu lên tầng Gold qua JDBC/SQL; toàn bộ log được lưu trên MinIO (`s3://lake/airflow-logs`) để xem trực tiếp trên Airflow UI.
+Trên GKE, DAG `dp2_bronze_to_gold` xử lý dữ liệu theo từng ngày. Đầu tiên, task `silver_bookings` đẩy job Spark lên Kubernetes để đọc dữ liệu của ngày và gộp vào bảng Iceberg ở tầng Silver (đã đối chiếu khớp với chạy toàn bảng trong `tests/processing/test_silver_bookings.py`). Khi pod Spark chạy xong (`exit code: 0`), `stage_gold` và `upsert_gold` tiếp tục đẩy dữ liệu lên tầng Gold qua JDBC/SQL; toàn bộ log được lưu trên MinIO (`s3://lake/airflow-logs`) để xem trực tiếp trên Airflow UI.
 
 ![Graph DP2](../images/edai-1/airflow-dp2-graph.png)
 
@@ -199,7 +199,7 @@ Checkpoint unaligned EXACTLY_ONCE lên MinIO hoàn tất đều đặn: khoảng
 <a id="edai-1-19"></a>
 ## Tổng hợp theo cửa sổ trượt (Sliding Window) trong Flink
 
-Đoạn code window trong `edai1/flink_jobs/booking_events_window.py` (hàm `main`):
+Đoạn code window trong `processing/flink/booking_events_window.py` (hàm `main`):
 
 ```python
 wm = WatermarkStrategy.for_bounded_out_of_orderness(MAX_OUT_OF_ORDER).with_timestamp_assigner(EventTimeAssigner())

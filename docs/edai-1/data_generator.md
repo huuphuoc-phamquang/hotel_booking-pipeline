@@ -5,7 +5,7 @@ bảng nhãn.
 
 ## Đặc tính dữ liệu đo được
 
-`python -m generator.profile_data` (chạy trong thư mục `edai1/`) in ra các bảng dưới đây. Mẫu gồm đủ 16 shard của
+`python -m generator.profile_data` (chạy trong thư mục `ingestion/`) in ra các bảng dưới đây. Mẫu gồm đủ 16 shard của
 12 ngày cách nhau 30 ngày, rải đều các mùa trong năm, rồi ngoại suy ra cả năm. Với `quotes_per_cell` 580 và `conversion`
 0,01267, dữ liệu đạt khoảng 108GB. Khi sửa `config.yaml`, cần chạy lại lệnh và thay các bảng này.
 
@@ -121,7 +121,7 @@ Lượt xem và booking lệch theo phân phối Zipf của khách sạn (`hotel
 3 thành phố. Mùa cao điểm tính theo `stay_date` (Tết, 30/4, hè, cả năm 2026), còn sự kiện chỉ tác động từ
 `announce_date`, khiến độ lệch nặng nhất dồn vào các cặp (`hotel_id`, `stay_date`) nóng.
 
-Để kiểm chứng độ phân tán sau khi sinh dữ liệu, [cardinality.py](../../edai1/generator/cardinality.py) thống kê cardinality trên mẫu ngày 2025-07-15: quotes lấy shard 0 (2.379.119 dòng; mỗi shard giữ 1/16 số khách sạn nên `hotel_id` có 3.125 giá trị), còn bookings lấy đủ 16 shard trên landing (409.892 dòng).
+Để kiểm chứng độ phân tán sau khi sinh dữ liệu, [cardinality.py](../../ingestion/generator/cardinality.py) thống kê cardinality trên mẫu ngày 2025-07-15: quotes lấy shard 0 (2.379.119 dòng; mỗi shard giữ 1/16 số khách sạn nên `hotel_id` có 3.125 giá trị), còn bookings lấy đủ 16 shard trên landing (409.892 dòng).
 
 Cardinality bằng số giá trị khác nhau chia số dòng; mức high từ 50% trở lên, low dưới 1%.
 
@@ -178,7 +178,7 @@ Từ 2025-07-01, bảng `landing/bookings` chuyển sang schema v2 (`anomalies.s
 Mẫu 12 ngày của `profile_data` (bảng Đặc tính dữ liệu ở trên) có 2.359.953 dòng v1 và 2.284.456 dòng v2. Tính cả năm,
 landing có khoảng 181 ngày v1 và 214 ngày v2. Nếu đọc cả hai phiên bản cùng lúc mà không xử lý, Parquet báo thiếu cột
 hoặc tách thành hai cột khác tên cho cùng một ý nghĩa. Silver xử lý bằng `mergeSchema`, gộp
-`coalesce(room_category, room_type)` và thêm `channel` null cho dữ liệu v1 (`spark_jobs/silver_bookings.py`, mục
+`coalesce(room_category, room_type)` và thêm `channel` null cho dữ liệu v1 (`processing/spark/silver_bookings.py`, mục
 Handle schema evolution ở `processing_jobs.md`).
 
 <a id="edai-1-7"></a>
@@ -209,7 +209,7 @@ Trên GKE, các event này vào topic `booking_events_dlq` kèm `reason` (Idea 1
 Generator ghi Parquet nén zstd lên MinIO landing theo `dt=`/`shard=`, kèm manifest sha256, cho các bảng
 append-only: quotes, bookings, cancellations, payments. Xác suất huỷ thật `p_cancel_true` nằm ở bucket riêng
 `truth/p_cancel/`, ngoài landing, và pipeline không đọc. Quote là dữ liệu gốc, nên dung lượng trên 100GB đến từ quotes
-(`demand.quotes_per_cell`) thay vì tăng số booking. Trên GKE, Indexed Job `offline-generator` (`k8s/generator.yaml`)
+(`demand.quotes_per_cell`) thay vì tăng số booking. Trên GKE, Indexed Job `offline-generator` (`infra/k8s/generator.yaml`)
 chạy 8 pod song song, mỗi pod một khoảng ngày.
 
 Chạy trên GKE. Job `offline-generator` hoàn thành 8/8 pod trong 70 phút, trải trên 3 node

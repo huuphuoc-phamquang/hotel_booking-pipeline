@@ -3,11 +3,11 @@
 //   Test   : generator (bất biến stream = landing, contract), Spark (pyspark local), SQL DP2/DP3 trên Postgres thật,
 //            Great Expectations Bronze, DAG integrity trong image Airflow, e2e stream (Kafka -> Flink -> Postgres)
 //   Build  : image generator, Spark (Iceberg + s3a + JDBC), Flink (PyFlink + connector + contract), Airflow (DAG)
-//   Deploy : DAG nằm trong image Airflow (edai1/k8s/airflow.Dockerfile) -> helm upgrade đổi tag trong namespace data,
+//   Deploy : DAG nằm trong image Airflow (infra/docker/airflow.Dockerfile) -> helm upgrade đổi tag trong namespace data,
 //            đợi parse không lỗi; Variable spark_image trỏ image mới; FlinkDeployment đổi image (upgradeMode last-state)
 // Secret: registry + kubeconfig từ Vault. Chạy từ gốc repo.
 pipeline {
-  agent { kubernetes { yamlFile 'edai2/ci/pod-template.yaml'; defaultContainer 'tools' } }
+  agent { kubernetes { yamlFile 'ci/pod-template.yaml'; defaultContainer 'tools' } }
   parameters {
     booleanParam(name: 'WITH_SPARK_BUILD', defaultValue: false, description: 'build + push image spark-booking (chỉ bật khi cluster có Spark)')
     booleanParam(name: 'WITH_FLINK_DEPLOY', defaultValue: false, description: 'apply FlinkDeployment (cần Flink Operator trên cluster)')
@@ -21,19 +21,15 @@ pipeline {
       parallel {
         stage('generator + SQL + GX') {
           steps {
-            dir('edai1') {
-              sh 'until docker info >/dev/null 2>&1; do sleep 2; done'
-              sh 'pip install -q -r requirements.txt pytest jsonschema "psycopg[binary]" great_expectations'
-              sh 'PYTHONPATH=. pytest tests/test_stream_gen.py tests/test_gold_sql.py tests/test_bronze_checks.py -q'
-            }
+            sh 'until docker info >/dev/null 2>&1; do sleep 2; done'
+            sh 'pip install -q -r ingestion/requirements.txt pytest jsonschema "psycopg[binary]" great_expectations'
+            sh 'PYTHONPATH=ingestion:. pytest tests/ingestion/test_stream_gen.py tests/warehouse tests/governance/test_bronze_checks.py -q'
           }
         }
         stage('Spark') {
           when { expression { params.WITH_SPARK_BUILD } }
           steps {
-            dir('edai1') {
-              sh 'pip install -q pyspark==3.5.6 setuptools pytest && PYTHONPATH=. pytest tests/test_silver_quotes.py tests/test_silver_bookings.py -q'
-            }
+            sh 'pip install -q pyspark==3.5.6 setuptools pytest && PYTHONPATH=ingestion:. pytest tests/processing/test_silver_quotes.py tests/processing/test_silver_bookings.py -q'
           }
         }
         stage('DAG integrity') {
@@ -53,11 +49,11 @@ pipeline {
             set +x
             printenv REG_KEY | docker login -u _json_key_base64 --password-stdin https://asia-southeast1-docker.pkg.dev
           '''
-          dir('edai1') {
-            sh '''
+          // mọi image build từ gốc repo (.dockerignore ở gốc; airflow có file ignore riêng)
+          sh '''
               set -e
-              IMGS="docker/Dockerfile:data/generator k8s/flink.Dockerfile:data/flink-booking"
-              if [ "$WITH_SPARK_BUILD" = true ]; then IMGS="$IMGS k8s/spark.Dockerfile:data/spark-booking"; fi
+              IMGS="infra/docker/generator.Dockerfile:data/generator infra/docker/flink.Dockerfile:data/flink-booking"
+              if [ "$WITH_SPARK_BUILD" = true ]; then IMGS="$IMGS infra/docker/spark.Dockerfile:data/spark-booking"; fi
               for img in $IMGS; do
                 df=${img%%:*}; repo=$REGISTRY/${img#*:}
                 docker pull "$repo:latest" || true
@@ -66,14 +62,13 @@ pipeline {
               done
               docker tag $REGISTRY/data/generator:$TAG booking-generator:multistage
               docker tag $REGISTRY/data/flink-booking:$TAG booking-flink:local
-            '''
-          }
-          // Airflow build từ gốc repo: image chứa DAG của cả edai1 lẫn edai2
+          '''
+          // Airflow: image chứa mọi DAG trong orchestration/dags
           sh '''
             set -e
             repo=$REGISTRY/data/airflow-booking
             docker pull "$repo:latest" || true
-            docker build --cache-from "$repo:latest" -f edai1/k8s/airflow.Dockerfile -t "$repo:$TAG" -t "$repo:latest" .
+            docker build --cache-from "$repo:latest" -f infra/docker/airflow.Dockerfile -t "$repo:$TAG" -t "$repo:latest" .
             docker push "$repo:$TAG" && docker push "$repo:latest"
           '''
         }
@@ -82,18 +77,18 @@ pipeline {
     stage('E2E stream') {
       // basetemp trong workspace: container dind chỉ thấy workspace (volume chung của pod), không thấy /tmp của container tools,
       // nên config.yaml mount -v vào generator phải nằm trong workspace
-      steps { dir('edai1') { sh 'PYTHONPATH=. pytest tests/test_stream_e2e.py -q --basetemp="$PWD/.pytest-e2e"' } }   // dùng đúng 2 image vừa build
+      steps { sh 'PYTHONPATH=ingestion:. pytest tests/ingestion/test_stream_e2e.py -q --basetemp="$PWD/.pytest-e2e"' }   // dùng đúng 2 image vừa build
     }
     stage('Deploy DAG') {
       steps {
-        // DAG nằm trong image airflow-booking (edai1/k8s/airflow.Dockerfile, không git-sync): đổi tag image của chart
+        // DAG nằm trong image airflow-booking (infra/docker/airflow.Dockerfile, không git-sync): đổi tag image của chart
         // trong namespace data, --atomic tự rollback nếu pod mới không Ready; rồi kiểm không có DAG nào lỗi import.
         sh '''
           set -e
           helm repo add apache-airflow https://airflow.apache.org && helm repo update
           # useHelmHooks: false -> Job cũ còn sót sẽ bị lỗi spec.template immutable khi đổi tag image
           kubectl -n data delete job airflow-run-airflow-migrations airflow-create-user --ignore-not-found
-          helm upgrade airflow apache-airflow/airflow --version 1.16.0 -n data -f edai1/k8s/airflow-values.yaml \
+          helm upgrade airflow apache-airflow/airflow --version 1.16.0 -n data -f infra/k8s/airflow-values.yaml \
             --set images.airflow.repository=$REGISTRY/data/airflow-booking --set images.airflow.tag=$TAG --atomic --timeout 15m
           af() { kubectl -n data exec deploy/airflow-scheduler -c scheduler -- airflow "$@"; }
           if [ "$WITH_SPARK_BUILD" = true ]; then
@@ -108,7 +103,7 @@ pipeline {
       when { expression { params.WITH_FLINK_DEPLOY } }
       steps {
         sh '''
-          sed "s#REGISTRY/data/flink-booking:TAG#$REGISTRY/data/flink-booking:$TAG#" edai1/k8s/flink.yaml | kubectl apply -f -
+          sed "s#REGISTRY/data/flink-booking:TAG#$REGISTRY/data/flink-booking:$TAG#" infra/k8s/flink.yaml | kubectl apply -f -
           kubectl -n data wait flinkdeployment/booking-events-window --for=jsonpath='{.status.lifecycleState}'=STABLE --timeout=600s
         '''
       }

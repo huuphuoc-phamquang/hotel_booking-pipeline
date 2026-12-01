@@ -1,0 +1,94 @@
+# NGINX Ingress Controller: giấu các service sau 1 gateway, basic auth, rate limit, HTTPS.
+# Rubric edai-2 › External Routing & Gateway:
+#   - hide sau gateway: Grafana (metric), Kibana (log), Jaeger (trace), UI test agent (kagent), UI agent registry
+#   - Basic authentication cho UI test agent : annotation auth-type basic + secret htpasswd
+#   - Rate limit                             : limit-rps
+#   - Domain & HTTPS cho Web API             : cert-manager cấp cert Let's Encrypt cho api.booking.example.com
+# Secret htpasswd tạo bằng: htpasswd -c auth admin && kubectl create secret generic kagent-ui-auth --from-file=auth
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: observability
+  namespace: monitoring
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: grafana.booking.local
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: kube-prometheus-stack-grafana, port: { number: 80 } } } }]
+    - host: kibana.booking.local
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: kibana-kibana, port: { number: 5601 } } } }]
+    - host: jaeger.booking.local
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: jaeger-query, port: { number: 16686 } } } }]
+    # cùng 3 service qua nip.io (DNS công khai trỏ về IP LoadBalancer): xem được không cần sửa file hosts
+    - host: grafana.34.124.198.171.nip.io
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: kube-prometheus-stack-grafana, port: { number: 80 } } } }]
+    - host: kibana.34.124.198.171.nip.io
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: kibana-kibana, port: { number: 5601 } } } }]
+    - host: jaeger.34.124.198.171.nip.io
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: jaeger-query, port: { number: 16686 } } } }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kagent-ui
+  namespace: kagent
+  annotations:
+    nginx.ingress.kubernetes.io/auth-type: basic
+    nginx.ingress.kubernetes.io/auth-secret: kagent-ui-auth
+    nginx.ingress.kubernetes.io/auth-realm: "Agent test UI"
+    nginx.ingress.kubernetes.io/limit-rps: "10"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: agents.booking.local
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: kagent-ui, port: { number: 8080 } } } }]
+    - host: agents.34.124.198.171.nip.io
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: kagent-ui, port: { number: 8080 } } } }]
+---
+# UI + API agentregistry (infra/k8s/agentregistry-values.yaml). Ingress phải cùng namespace với service và Secret htpasswd:
+#   kubectl -n kagent get secret kagent-ui-auth -o yaml | sed 's/namespace: kagent/namespace: agentregistry/' | kubectl apply -f -
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: agentregistry
+  namespace: agentregistry
+  annotations:
+    nginx.ingress.kubernetes.io/auth-type: basic
+    nginx.ingress.kubernetes.io/auth-secret: kagent-ui-auth
+    nginx.ingress.kubernetes.io/auth-realm: "Agent registry"
+    nginx.ingress.kubernetes.io/limit-rps: "10"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: registry.agents.booking.local
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: agentregistry, port: { number: 12121 } } } }]
+    - host: registry.34.124.198.171.nip.io
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: agentregistry, port: { number: 12121 } } } }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: feature-api
+  namespace: gateway
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/limit-rps: "50"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [api.34-124-198-171.sslip.io]
+      secretName: api-booking-tls
+  rules:
+    - host: api.34-124-198-171.sslip.io
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: agentgateway, port: { number: 3000 } } } }]

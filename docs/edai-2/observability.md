@@ -5,11 +5,11 @@ Metric của Web API, telemetry hệ thống, log, trace, telemetry cho LLM và 
 <a id="edai-2-46"></a>
 ## Web API monitoring metrics (Prometheus + Grafana)
 
-`booking-mcp` chạy trên GKE (namespace `agents`, Helm chart `helm/api`), đọc feature đã materialize từ Gold lên Feast online store (PostgreSQL, schema `feast_online`).
+`booking-mcp` chạy trên GKE (namespace `agents`, Helm chart `infra/helm/api`), đọc feature đã materialize từ Gold lên Feast online store (PostgreSQL, schema `feast_online`).
 booking-mcp dùng `prometheus-fastapi-instrumentator` để đo req/s, số request, lỗi và latency; ServiceMonitor của chart
 cho Prometheus scrape `/metrics`. Dashboard `observability/dashboards/booking-apis.json` hiển thị các metric này.
 
-Locust (`tests/locustfile.py`, 20 user, 5 phút) gọi `POST /v1/cancel-risk`: khoảng 47 req/s, hơn 21 nghìn request,
+Locust (`tests/load/locustfile.py`, 20 user, 5 phút) gọi `POST /v1/cancel-risk`: khoảng 47 req/s, hơn 21 nghìn request,
 latency p95 khoảng 96 ms, không có lỗi 5xx (panel 5xx không có series nào).
 
 ![Grafana: Booking APIs](../images/edai-2/grafana-booking-apis.png)
@@ -58,7 +58,7 @@ Airflow DP2 ra đúng log của `silver_bookings`, `stage_gold`, `upsert_gold`.
 <a id="edai-2-49"></a>
 ## Thu thập và trực quan hoá Traces (Jaeger)
 
-**Jaeger** ([`observability/stack/jaeger.yaml`](../../edai2/observability/stack/jaeger.yaml)) nhận trace OpenTelemetry (OTLP) từ cả `agentgateway` lẫn `booking-mcp`, giữ liên thông `trace_id` xuyên suốt các tầng:
+**Jaeger** ([`observability/stack/jaeger.yaml`](../../observability/stack/jaeger.yaml)) nhận trace OpenTelemetry (OTLP) từ cả `agentgateway` lẫn `booking-mcp`, giữ liên thông `trace_id` xuyên suốt các tầng:
 
 - **Trace đơn lẻ `booking-mcp`:** `POST /v1/cancel-risk` (`13,43 ms`, 7 span) tách rõ span FastAPI, hai lần đọc `feast.online` và lệnh gọi KServe.
 - **Trace phân tán liên thông:** một lượt gọi `predict_cancellation` đi qua `agentgateway` → `booking-mcp` → Feast online → KServe tạo thành **1 trace duy nhất** (4 tầng, 11 span, tổng **2,33 s**).
@@ -78,7 +78,7 @@ Airflow DP2 ra đúng log của `silver_bookings`, `stage_gold`, `upsert_gold`.
 <a id="edai-2-50"></a>
 ## Telemetry cho LLM (token, TTFT, PII blocking)
 
-[`llm_proxy.py`](../../edai2/observability/llm_proxy.py) và [`llm_metrics.py`](../../edai2/observability/llm_metrics.py) (11/11 unit test, coverage 100%) bọc lớp proxy trước `agentgateway` → vLLM để xuất metric Prometheus lên dashboard [`llm-agents.json`](../../edai2/observability/dashboards/llm-agents.json): token vào/ra, TTFT, round-trip và chặn PII (thẻ qua kiểm tra Luhn, CCCD, SĐT — loại trừ mã đặt phòng `BK-*`).
+[`llm_proxy.py`](../../observability/llm_proxy.py) và [`llm_metrics.py`](../../observability/llm_metrics.py) (11/11 unit test, coverage 100%) bọc lớp proxy trước `agentgateway` → vLLM để xuất metric Prometheus lên dashboard [`llm-agents.json`](../../observability/dashboards/llm-agents.json): token vào/ra, TTFT, round-trip và chặn PII (thẻ qua kiểm tra Luhn, CCCD, SĐT — loại trừ mã đặt phòng `BK-*`).
 
 Kiểm thử thực tế trên GKE: prompt chứa PII bị chặn ngay (`HTTP 400`), còn request hợp lệ đi qua thành công (`200 OK`) và hiển thị đủ 4 panel trên Grafana.
 
@@ -90,9 +90,9 @@ Kiểm thử thực tế trên GKE: prompt chứa PII bị chặn ngay (`HTTP 40
 ## Telemetry cho Agent và MCP Tools
 
 `booking-mcp` đếm số lần gọi từng tool (`mcp_tool_calls_total`) và số lần tool lỗi
-(`mcp_tool_failures_total`), hiển thị trên dashboard [`observability/dashboards/booking-apis.json`](../../edai2/observability/dashboards/booking-apis.json).
+(`mcp_tool_failures_total`), hiển thị trên dashboard [`observability/dashboards/booking-apis.json`](../../observability/dashboards/booking-apis.json).
 Trên GKE, sau khi triển khai đủ `agentgateway` và các agent (`coordinator-agent`, `data-agent`,
-`policy-agent`), dashboard [`observability/dashboards/llm-agents.json`](../../edai2/observability/dashboards/llm-agents.json)
+`policy-agent`), dashboard [`observability/dashboards/llm-agents.json`](../../observability/dashboards/llm-agents.json)
 ghi nhận số lần gọi và lỗi theo từng agent qua metric `agentgateway_requests_total{route=~".*a2a-.*"}`:
 
 | Agent (route A2A) | Thành công (`200`) | Lỗi xác thực (`401`) |
@@ -115,7 +115,7 @@ Một client MCP gọi thẳng booking-mcp 300 vòng, mỗi vòng 3 tool (`predi
 
 ## Giám sát Drift và Cancel-Risk API (`cancel-risk-ml`)
 
-Dashboard [`cancel-risk-ml.json`](../../edai2/observability/dashboards/cancel-risk-ml.json) hiển thị p-value KS của `drift-api`, `PSI` và `calib_gap` từ `drift_monitor` (PushGateway), cùng request/s, latency p95, lỗi 5xx và lượng CloudEvent qua Knative Broker:
+Dashboard [`cancel-risk-ml.json`](../../observability/dashboards/cancel-risk-ml.json) hiển thị p-value KS của `drift-api`, `PSI` và `calib_gap` từ `drift_monitor` (PushGateway), cùng request/s, latency p95, lỗi 5xx và lượng CloudEvent qua Knative Broker:
 
 ![Grafana: dashboard cancel-risk-ml](../images/edai-2/grafana-cancel-risk-ml.png)
 

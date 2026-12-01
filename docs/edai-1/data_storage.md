@@ -5,7 +5,7 @@ Lakehouse dùng Iceberg, data warehouse là tầng Gold trên PostgreSQL.
 <a id="edai-1-20"></a>
 ## Lưu trữ Lakehouse (Iceberg)
 
-`storage/optimize.sql` gồm compaction (`rewrite_data_files`), sort order và expire snapshots. Catalog
+`warehouse/storage/optimize.sql` gồm compaction (`rewrite_data_files`), sort order và expire snapshots. Catalog
 `lake` là Iceberg JDBC catalog đặt trên chính PostgreSQL, không cần thêm service. Phần lakehouse của script chạy bằng
 `spark-sql` trên GKE.
 
@@ -38,10 +38,10 @@ theo. `expire_snapshots` dọn các snapshot cũ hơn 7 ngày, với mốc tính
 <a id="edai-1-21"></a>
 ## Lưu trữ Data Warehouse (PostgreSQL Gold)
 
-`schema/gold_schema.sql` tạo các index `fact_bookings(customer_key, booking_date)`,
+`warehouse/schema/gold_schema.sql` tạo các index `fact_bookings(customer_key, booking_date)`,
 `(hotel_key, booking_date)`, `(checkin_date)`, `booking_risk(hotel_id, stay_date, scored_date)` và partial unique index
 `dim_hotel(hotel_id) WHERE is_current`. Các bảng `feat_*` dùng khoá chính (entity, `event_timestamp`).
-`storage/optimize.sql` thêm `(hotel_key, checkin_date)` và `dim_hotel(hotel_id, hotel_key)` cho query revenue
+`warehouse/storage/optimize.sql` thêm `(hotel_key, checkin_date)` và `dim_hotel(hotel_id, hotel_key)` cho query revenue
 management. Phần data warehouse của script chạy trên GKE, sau backfill 13 ngày (`gold.fact_bookings`
 4,66 triệu dòng).
 

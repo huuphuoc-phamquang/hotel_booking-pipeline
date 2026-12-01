@@ -5,7 +5,7 @@ Materialize feature từ offline sang online, đẩy stream feature và chọn T
 <a id="edai-2-11"></a>
 ## Incremental materialize từ Offline Store sang Online Store
 
-Code pipeline: [`feast_materialize_incremental`](../../edai2/dags/rag_pipeline.py).
+Code pipeline: [`feast_materialize_incremental`](../../orchestration/dags/rag_pipeline.py).
 
 Pipeline chạy tự động theo sự kiện Airflow Dataset (`FEAT_BATCH`) ngay sau khi DAG DP3 hoàn thành bước validate, thực hiện materialize tăng dần theo đúng cửa sổ ngày logic với `max_active_runs=1`, rồi phát Dataset `feast://online/batch` để kích hoạt `score_bookings`.
 
@@ -34,8 +34,8 @@ Số entity trên `feast_online`, tích luỹ qua các lần materialize:
 <a id="edai-2-12"></a>
 ## Streaming feature jobs đẩy dữ liệu vào Offline & Online Store
 
-- **Job 1 (Flink → Offline Store):** job Flink ([`edai1/flink_jobs/`](../../edai1/flink_jobs/)) đọc luồng `booking_events` từ Kafka, tính cửa sổ trượt 1 giờ (bước 5 phút) và upsert `5.083.405` dòng vào bảng offline `gold.feat_hotel_realtime`.
-- **Job 2 (Airflow → Online Store):** DAG [`feast_materialize_realtime`](../../edai2/dags/rag_pipeline.py) chạy mỗi 5 phút (~27–32 giây/lượt), materialize cửa sổ 2 giờ gần nhất từ `gold.feat_hotel_realtime` lên `feast_online.booking_hotel_realtime` (`49.596` khách sạn có `bookings_1h`).
+- **Job 1 (Flink → Offline Store):** job Flink ([`processing/flink/`](../../processing/flink/)) đọc luồng `booking_events` từ Kafka, tính cửa sổ trượt 1 giờ (bước 5 phút) và upsert `5.083.405` dòng vào bảng offline `gold.feat_hotel_realtime`.
+- **Job 2 (Airflow → Online Store):** DAG [`feast_materialize_realtime`](../../orchestration/dags/rag_pipeline.py) chạy mỗi 5 phút (~27–32 giây/lượt), materialize cửa sổ 2 giờ gần nhất từ `gold.feat_hotel_realtime` lên `feast_online.booking_hotel_realtime` (`49.596` khách sạn có `bookings_1h`).
 
 ![Job 1: Flink job graph đẩy streaming feature vào offline store](../images/edai-1/flink-job-graph.png)
 
@@ -55,7 +55,7 @@ Số entity trên `feast_online`, tích luỹ qua các lần materialize:
 
 ## Chọn TTL cho từng FeatureView
 
-Code định nghĩa tại [`edai2/feature_repo/features.py`](../../edai2/feature_repo/features.py). `ttl` là độ cũ tối đa của một dòng feature khi đọc từ online/offline store (khác với cửa sổ tổng hợp `90d` / `7d` / `1h`):
+Code định nghĩa tại [`ml/feature_repo/features.py`](../../ml/feature_repo/features.py). `ttl` là độ cũ tối đa của một dòng feature khi đọc từ online/offline store (khác với cửa sổ tổng hợp `90d` / `7d` / `1h`):
 
 | FeatureView | Entity | TTL | Lý do chọn |
 |---|---|---|---|
