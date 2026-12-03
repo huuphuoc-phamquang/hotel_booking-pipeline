@@ -74,11 +74,8 @@ Ba cấu hình: 1. baseline tắt prefix caching; 2. bật prefix caching; 3. pr
 
 Khi triển khai trên cụm Kubernetes với GPU RTX 3060 12 GB (cấu hình vLLM bật prefix caching), hệ thống tận dụng thêm 4 GB VRAM để cấp phát dung lượng KV cache lớn hơn:
 
-| Mức Concurrency | req/s | token ra/s | TTFT trung bình | TTFT p99 | TPOT trung bình |
-|---|---|---|---|---|---|
-| **1** | 0,59 | 75,7 | 74,7 ms | 79,8 ms | 12,7 ms |
-| **4** | 2,25 | 288,3 | 33,4 ms | 43,4 ms | 13,7 ms |
-| **16** | 5,53 | 649,4 | 297,8 ms | 970,1 ms | 21,0 ms |
-| **64** | **10,27** | **1.276,7** | 942,3 ms | 4.008,8 ms | 43,8 ms |
+![vllm bench serve trên RTX 3060, 4 mức concurrency](../images/edai-2/vllm-bench-rtx3060.png)
+
+*Chú thích: Số đọc từ các file `llm/bench/rtx3060-prefix-c*.json` do `vllm bench serve` ghi ra (prefix caching bật, concurrency `1, 4, 16, 64`, không request nào lỗi).*
 
 Ở mức tải cao (concurrency 64), throughput đạt mốc **10,27 req/s** và **1.276,7 token/giây** (vượt trội hơn 8% so với bản 8GB do băng thông bộ nhớ 192-bit và dung lượng KV cache rộng hơn), thời gian sinh mỗi token (TPOT) ở các mức tải nhẹ chỉ từ 12,7 – 13,7 ms. Toàn bộ file JSON kết quả benchmark được lưu tại [`llm/bench/rtx3060-prefix-c*.json`](../../llm/bench/).
