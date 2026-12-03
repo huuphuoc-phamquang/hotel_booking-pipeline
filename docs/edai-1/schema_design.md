@@ -305,15 +305,15 @@ erDiagram
 số lần đổi giá; mỗi khách sạn có đúng một bản hiện hành; fact trỏ đúng phiên bản tại thời điểm đặt; chạy lại cùng ngày
 không làm thay đổi dữ liệu. Trên GKE, DP1–DP3 được backfill cho 2025-01-01 → 2025-01-13.
 
-Phân bố số phiên bản mỗi khách sạn trong `gold.dim_hotel`: 44.237 khách sạn có 1 phiên bản, 5.442 có 2,
-311 có 3, 8 có 4 và 2 có 5. Mỗi khách sạn có đúng một dòng `is_current` (partial unique index `dim_hotel_one_current`).
+Phân bố số phiên bản mỗi khách sạn trong `gold.dim_hotel`: 43.752 khách sạn có 1 phiên bản, 5.863 có 2,
+372 có 3, 11 có 4 và 2 có 5. Mỗi khách sạn có đúng một dòng `is_current` (partial unique index `dim_hotel_one_current`).
 
 Ví dụ khách sạn 123 có 3 phiên bản giá; `valid_to_ts` của bản trước bằng `valid_from_ts` của bản sau. Booking của từng
 ngày trỏ đúng `hotel_key` của phiên bản còn hiệu lực ngày đó:
 
 - 29 booking ngày 01–05/01 vào bản giá 353.000;
 - 22 booking ngày 06–08/01 vào bản giá 311.000;
-- 20 booking từ ngày 09/01 vào bản hiện hành, giá 388.000.
+- 25 booking ngày 09–13/01 vào bản hiện hành, giá 388.000.
 
 ![SCD2: 3 phiên bản của một khách sạn](../images/edai-1/scd2-hotel-versions.png)
 
@@ -330,6 +330,10 @@ backfill DP1–DP3 và lần chạy Flink.
 `information_schema.columns` xác nhận cả ba bảng đều có `event_timestamp` và `created`. Không dòng nào có
 `event_timestamp > created` ở cả ba bảng, tức feature không được ghi trước thời điểm có hiệu lực; đây cũng là điều kiện
 `event_before_created` mà `validate_features` kiểm mỗi ngày.
+
+![event_timestamp và created trên 3 bảng feature](../images/edai-1/feature-event-created.png)
+
+*Chú thích: Truy vấn trên Postgres của GKE: cả 3 bảng feature có `event_timestamp` và `created`, và không dòng nào có `event_timestamp > created`.*
 
 <a id="edai-1-37"></a>
 ## Quan hệ giữa bảng Dimension và Fact
