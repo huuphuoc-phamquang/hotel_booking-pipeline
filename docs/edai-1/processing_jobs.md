@@ -40,7 +40,7 @@ Từ mốc `2025-07-01`, schema bảng `bookings` chuyển từ **v1** sang **v2
 
 - **Cách xử lý (`silver_bookings.py`):** hàm `read_bookings` bật `mergeSchema` khi đọc Parquet và gộp hai cột bằng `coalesce(room_category, room_type)` để đưa toàn bộ dữ liệu về cùng một lược đồ.
 - **Kiểm thử cục bộ:** `tests/processing/test_silver_bookings.py` chạy PySpark trên dữ liệu qua mốc `2025-07-01` để xác minh không mất dòng.
-- **Kiểm chứng trên dữ liệu thật (GKE):** job `processing/spark/bookings_quality.py` (dùng đúng `read_bookings` và `dedup_bookings`) chạy 6 luồng CPU ngay trong 1 pod `bookings-quality` (mất **6 phút 10 giây**) trên toàn bộ `s3a://landing/bookings` (**395 ngày**, `6.320` file, **3,5 GiB**).
+- **Kiểm chứng trên dữ liệu thật (GKE):** job `processing/spark/bookings_quality.py` (dùng đúng `read_bookings` và `dedup_bookings`) chạy 4 luồng CPU ngay trong 1 pod `bookings-quality` (mất **19 phút 3 giây**) trên toàn bộ `s3a://landing/bookings` (**395 ngày**, `6.320` file, **3,5 GiB**).
 
 | Phiên bản (theo `dt`) | Số dòng | `room_type` có giá trị | `room_category` có giá trị | `channel` có giá trị |
 |---|---|---|---|---|
