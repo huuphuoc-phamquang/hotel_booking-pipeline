@@ -9,11 +9,18 @@ Generator ghi lại xác suất huỷ thật $p$ của từng booking vào bucke
 
 1. **Thí nghiệm cục bộ (`notebooks/cancel_risk.ipynb`, đủ nhãn `2025-02` → `2025-08`):**
 
-| Phiên bản / Giai đoạn | Lệch calibration | Brier vs $p$ thật | $|K_{\text{model}} - K_{\text{thật}}|$ TB |
-|---|---|---|---|
-| v1, validation trước drift | 0,0009 | 0,016 | 0,30 |
-| v1, sau drift `2025-06-01` | 0,127 | 0,040 | 1,62 |
-| v2 (retrain sau drift) | 0,0008 | 0,019 | 0,36 |
+Lệch calibration v1 tăng từ 0,0009 trước drift lên 0,127 sau drift `2025-06-01`, sai số K trung bình từ 0,30 lên 1,62
+phòng; v2 retrain đưa về 0,0008 và 0,36.
+
+![Notebook ô 3: v1 trước drift](../images/edai-2/idea1-nb-v1.png)
+
+![Notebook ô 5: sai số K của v1 trước drift](../images/edai-2/idea1-nb-v1-k.png)
+
+![Notebook ô 6: v1 và v2 sau drift](../images/edai-2/idea1-nb-drift.png)
+
+![Notebook ô 8: sai số K sau drift](../images/edai-2/idea1-nb-drift-k.png)
+
+*Chú thích: Output đã lưu của các ô 3, 5, 6, 8 trong `notebooks/cancel_risk.ipynb`: lệch calibration và Brier so với $p$ thật (ô 3, 6), sai số K trên các ô hotel × đêm có ≥ 5 booking (ô 5, 8).*
 
 Trước drift, xác suất dự báo lệch xác suất thật dưới `0,05` ở mọi decile trên biểu đồ reliability.
 
