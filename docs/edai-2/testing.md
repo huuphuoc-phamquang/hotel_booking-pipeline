@@ -67,11 +67,11 @@ Trên Jenkins Build #26, stage `Test` chỉ mutate file thay đổi từ build t
 Hypothesis kiểm hai property: `test_predict_tool_idempotent` (tool MCP) và `test_cancel_risk_idempotent`
 (REST). Cùng một booking gọi hai lần phải cho cùng kết quả.
 
-Chạy kiểm thử (`pytest tests/ -k idempotent`): cả 2 property test đều vượt qua **50 ví dụ sinh ngẫu nhiên mỗi test** với **0 lỗi** (giả lập Feast và KServe bằng `respx`).
+Chạy kiểm thử (`pytest tests/serving -k idempotent`): cả 2 property test đều vượt qua **50 ví dụ sinh ngẫu nhiên mỗi test** với **0 lỗi** (giả lập Feast và KServe bằng `respx`).
 
 ![Hypothesis: 2 test idempotent](../images/edai-2/hypothesis-idempotent.png)
 
-*Chú thích: Kết quả chạy `pytest tests/ -k idempotent --hypothesis-show-statistics`: cả 2 property test (`test_predict_tool_idempotent`, `test_cancel_risk_idempotent`) vượt qua `50` ví dụ sinh ngẫu nhiên mỗi test, 0 lỗi.*
+*Chú thích: Kết quả chạy `pytest tests/serving -k idempotent --hypothesis-show-statistics` (Python 3.12, cục bộ): cả 2 property test (`test_predict_tool_idempotent`, `test_cancel_risk_idempotent`) vượt qua `50` ví dụ sinh ngẫu nhiên mỗi test, 0 lỗi.*
 
 Ngoài ra, kiểm thử symbolic execution bằng `hypothesis-crosshair` (`@settings(backend="crosshair", max_examples=15)`) cho hàm `limit` trong [`serving/mcp_server/overbooking.py`](../../serving/mcp_server/overbooking.py) đạt **15/15 ví dụ, 0 lỗi phản chứng** (`0 <= K <= rooms`).
 
