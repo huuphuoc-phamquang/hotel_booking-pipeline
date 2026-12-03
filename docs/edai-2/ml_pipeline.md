@@ -31,13 +31,8 @@ Pipeline huấn luyện mô hình `cancel-risk` ([`ml/training/training_pipeline
 
 **MLflow 3.6.0** ([`infra/k8s/mlflow.yaml`](../../infra/k8s/mlflow.yaml)) lưu metadata trên PostgreSQL và artifact trên MinIO. Bước `evaluate_and_register` tự động ghi nhận tham số XGBoost, dataset `train`, artifact theo dõi drift (`feature_importance.json`, `reference_lead_days.npy`), `train_snapshot_id` (trỏ tới snapshot Iceberg của `ml.train_cancel_risk` để tái lập dữ liệu bằng time travel), và đăng ký model `cancel-risk` v1 (`release = latest`).
 
-| Metric (validation) | Giá trị | Cổng promote |
-|---|---|---|
-| `val_auc` | 0,709 | ≥ 0,60 (đạt) |
-| `val_calib_gap` | 0,068 | ≤ 0,03 (**không đạt**) |
-| `val_brier` | 0,025 | ≤ Brier bản production (đạt) |
-
-Do `val_calib_gap` vượt ngưỡng `0,03` (dữ liệu 13 ngày đầu năm 2025 còn ít nhãn huỷ muộn), pipeline tự động **không** gắn alias `production` để chặn model kém chất lượng.
+Cổng promote: `val_auc` ≥ 0,60, `val_calib_gap` ≤ 0,03, `val_brier` ≤ Brier bản production (số đo ở ảnh metric của run bên dưới:
+0,709 / 0,068 / 0,025). Do `val_calib_gap` vượt ngưỡng `0,03` (dữ liệu 13 ngày đầu năm 2025 còn ít nhãn huỷ muộn), pipeline tự động **không** gắn alias `production` để chặn model kém chất lượng.
 
 ![MLflow: run và dataset train](../images/edai-2/mlflow-runs.png)
 

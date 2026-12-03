@@ -23,11 +23,8 @@ Pod chiếm 10.326 MiB / 12.288 MiB VRAM cho trọng số và KV Cache; endpoint
 Bộ script trong `llm/finetune/` gồm `build_dataset.py` (dựng 429 hội thoại từ `agents/policies/*.md`, giá trị `K` từ `overbooking.limit` và các mẫu từ chối PII) và `train_lora.py` (fine-tune LoRA `r=16`, `bf16` vừa GPU 8GB rồi gộp adapter để vLLM nạp trực tiếp).
 
 Trên GKE (1 GPU L4 spot, 2 epoch, 407 mẫu train / 22 mẫu eval), job đã fine-tune 2 phiên bản và đẩy lên MinIO (`upload.py`):
-
-| Model | Thời gian Job | Loss train (epoch 0,4 → 1,9) | Eval loss | Eval token accuracy | Đích lưu trữ |
-|---|---|---|---|---|---|
-| v1 Qwen2.5-1.5B | 6 phút 35 giây | 1,77 → 0,41 | 0,401 | 0,840 | `s3://models/qwen2.5-1.5b-booking-sft/` (10 file) |
-| v2 Qwen2.5-3B | 12 phút | 1,86 → 0,41 | 0,397 | 0,845 | `s3://models/qwen2.5-3b-booking-sft/` (12 file) |
+v1 Qwen2.5-1.5B (6 phút 35 giây, `s3://models/qwen2.5-1.5b-booking-sft/`) và v2 Qwen2.5-3B (12 phút,
+`s3://models/qwen2.5-3b-booking-sft/`); loss và eval của từng bản nằm trong log bên dưới.
 
 Loss eval tiệm cận loss train cho thấy cả hai phiên bản đều hội tụ tốt và không bị overfit; bản gộp được lưu trên MinIO và adapter LoRA được nạp trực tiếp lên vLLM để phục vụ A/B testing.
 
@@ -66,16 +63,8 @@ Benchmark được thực hiện với công cụ `vllm bench serve` (workload 5
 
 ### 1. Thử nghiệm trên laptop GPU RTX 2000 Ada 8 GB (so sánh cấu hình)
 
-| Cấu hình | Conc. | req/s | token ra/s | TTFT trung bình | TTFT p99 | TPOT trung bình |
-|---|---|---|---|---|---|---|
-| 1. Baseline, tắt prefix caching | 16 | 3,84 | 484 | 552 ms | 1.469 ms | 28,4 ms |
-| | 64 | 6,67 | 829 | 1.244 ms | 5.895 ms | 67,7 ms |
-| 2. Bật prefix caching | 16 | 4,35 | 505 | 327 ms | 910 ms | 27,4 ms |
-| | 64 | 9,52 | 1.183 | 867 ms | 3.472 ms | 48,0 ms |
-| 3. Prefix caching, `gpu-memory-utilization 0.86`, `max-num-seqs 64` | 16 | 4,43 | 505 | 251 ms | 840 ms | 27,1 ms |
-| | 64 | 9,50 | 1.180 | 891 ms | 3.644 ms | 47,9 ms |
-
-Bật prefix caching giúp tăng throughput 43% và giảm TTFT trung bình 30% (TTFT p99 giảm 41%) ở concurrency 64. Cấu hình 3 cải thiện thêm TTFT ở concurrency 16 (327 → 251 ms).
+Ba cấu hình: 1. baseline tắt prefix caching; 2. bật prefix caching; 3. prefix caching với `gpu-memory-utilization 0.86`,
+`max-num-seqs 64`. Bật prefix caching giúp tăng throughput 43% và giảm TTFT trung bình 30% (TTFT p99 giảm 41%) ở concurrency 64. Cấu hình 3 cải thiện thêm TTFT ở concurrency 16 (327 → 251 ms).
 
 ![vllm bench serve: 3 cấu hình × 4 mức concurrency](../images/edai-2/vllm-bench.png)
 

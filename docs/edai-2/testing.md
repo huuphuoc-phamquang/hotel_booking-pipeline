@@ -84,12 +84,6 @@ Ngoài ra, kiểm thử symbolic execution bằng `hypothesis-crosshair` (`@sett
 
 [`tests/load/locustfile.py`](../../tests/load/locustfile.py) chạy trên GKE (**100 user**, tăng 10 user/s, **5 phút**, 1 replica `booking-mcp`), gửi tải vào `POST /v1/cancel-risk` (đọc Feast online → gọi KServe) và `/healthz`; báo cáo SLA xuất tại [locust_sla_report.html](locust_sla_report.html).
 
-| Endpoint | Request | Lỗi | RPS | p50 | p95 | p99 | Max |
-|---|---|---|---|---|---|---|---|
-| `POST /v1/cancel-risk` | 17.511 | 0 | 58,4 | 1.100 ms | 2.400 ms | 3.600 ms | 5.342 ms |
-| `GET /healthz` | 3.548 | 0 | 11,8 | 4 ms | 14 ms | 110 ms | 497 ms |
-| Tổng | 21.059 | 0 | 70,3 | 1.000 ms | 2.400 ms | 3.400 ms | 5.342 ms |
-
 Toàn bộ **21.059 request** hoàn tất với **0% lỗi** (đỉnh ~80 req/s trên Grafana, không có lỗi 5xx). Trace Jaeger chỉ ra nút cổ chai nằm ở hai lần đọc Feast online (~98% latency, trong khi KServe chỉ mất ~7,5 ms), định hướng tối ưu bằng tăng replica, connection pool và index bảng online.
 
 ![Locust: thống kê request và latency](../images/edai-2/locust-report.png)

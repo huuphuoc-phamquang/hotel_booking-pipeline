@@ -93,13 +93,8 @@ Kiểm thử thực tế trên GKE: prompt chứa PII bị chặn ngay (`HTTP 40
 (`mcp_tool_failures_total`), hiển thị trên dashboard [`observability/dashboards/booking-apis.json`](../../observability/dashboards/booking-apis.json).
 Trên GKE, sau khi triển khai đủ `agentgateway` và các agent (`coordinator-agent`, `data-agent`,
 `policy-agent`), dashboard [`observability/dashboards/llm-agents.json`](../../observability/dashboards/llm-agents.json)
-ghi nhận số lần gọi và lỗi theo từng agent qua metric `agentgateway_requests_total{route=~".*a2a-.*"}`:
-
-| Agent (route A2A) | Thành công (`200`) | Lỗi xác thực (`401`) |
-|---|---|---|
-| `default/a2a-coordinator` | 21 | 1 |
-| `default/a2a-data-agent` | 21 | 2 |
-| `default/a2a-policy-agent` | 21 | 2 |
+ghi nhận số lần gọi và lỗi theo từng agent qua metric `agentgateway_requests_total{route=~".*a2a-.*"}`: mỗi agent
+21 lượt `200`, và 1–2 lượt `401` (ảnh bên dưới).
 
 Một client MCP gọi thẳng booking-mcp 300 vòng, mỗi vòng 3 tool (`predict_cancellation`, `get_booking_features`,
 `propose_overbooking`), khoảng 5% `booking_id` không tồn tại: 900 lời gọi, 8 lỗi, đều ở `predict_cancellation`. Đường
