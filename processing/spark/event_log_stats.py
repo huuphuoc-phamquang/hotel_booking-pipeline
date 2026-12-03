@@ -36,6 +36,9 @@ def summarize(path: str) -> dict:
         out["stages"].append({**stages[sid], "id": sid, "max_s": round(max(d) / 1000, 1),
                               "median_s": round(statistics.median(d) / 1000, 1),
                               "shuffle_read_gb": round(sum(x[1] for x in t) / 2**30, 1),
+                              # partition lớn nhất / trung vị = shuffle read của task lớn nhất / trung vị
+                              "max_read_gb": round(max(x[1] for x in t) / 2**30, 2),
+                              "median_read_mb": round(statistics.median(x[1] for x in t) / 2**20, 1),
                               "spill_gb": round(sum(x[2] for x in t) / 2**30, 1)})
     return out
 
@@ -47,4 +50,4 @@ if __name__ == "__main__":
         for st in s["stages"]:
             print(f"  stage {st['id']:>3} {st['name'][:28]:<28} tasks={st['tasks']:>5} {st['ms'] / 1000:>7.0f}s "
                   f"max={st['max_s']:>7}s median={st['median_s']:>6}s shuffle_read={st['shuffle_read_gb']:>6}GB "
-                  f"spill={st['spill_gb']}GB")
+                  f"spill={st['spill_gb']}GB part_max={st['max_read_gb']}GB part_median={st['median_read_mb']}MB")
