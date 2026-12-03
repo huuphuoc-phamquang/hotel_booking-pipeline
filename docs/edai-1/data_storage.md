@@ -42,23 +42,22 @@ theo. `expire_snapshots` dọn các snapshot cũ hơn 7 ngày, với mốc tính
 `(hotel_key, booking_date)`, `(checkin_date)`, `booking_risk(hotel_id, stay_date, scored_date)` và partial unique index
 `dim_hotel(hotel_id) WHERE is_current`. Các bảng `feat_*` dùng khoá chính (entity, `event_timestamp`).
 `warehouse/storage/optimize.sql` thêm `(hotel_key, checkin_date)` và `dim_hotel(hotel_id, hotel_key)` cho query revenue
-management. Phần data warehouse của script chạy trên GKE, sau backfill 13 ngày (`gold.fact_bookings`
-4,66 triệu dòng).
+management. Phần data warehouse của script chạy trên GKE (`gold.fact_bookings` 5,06 triệu dòng).
 
 Query đo là query của dashboard revenue management: số đêm và doanh thu của một khách sạn theo khoảng ngày
 nhận phòng (khách sạn 23059, đông nhất; nhận phòng 15/01–15/02).
 
-| | Trước | Sau |
-|---|---|---|
-| Tìm phiên bản khách sạn | Seq Scan `dim_hotel` (bỏ 56.095 dòng), 5,65 ms | Index Only Scan `idx_dim_hotel_id`, 0,035 ms |
-| Lọc `fact_bookings` | Bitmap Index Scan `(hotel_key, booking_date)` lấy 130.067 dòng, lọc `checkin_date` bỏ 45.826 | Bitmap Index Scan `idx_fact_bookings_hotel_checkin` lấy 100.361 dòng, chỉ còn lọc `status` (loại 11.384 dòng) |
-| Thời gian thực thi | 116,3 ms | 81,6 ms (nhanh hơn 1,4 lần) |
+Trước khi có 2 index, Postgres quét tuần tự `dim_hotel` và lấy mọi booking của khách sạn (138.510 dòng) rồi mới lọc
+`checkin_date`; sau khi có index, Index Only Scan tìm phiên bản khách sạn trong 0,045 ms, Bitmap Index Scan lấy đúng
+100.361 dòng trong khoảng ngày và chỉ còn lọc `status`. Thời gian thực thi giảm từ 189,4 ms xuống 94,9 ms (nhanh gấp 2 lần).
 
 Index composite đặt cột lọc bằng (`hotel_key`) trước và cột lọc khoảng (`checkin_date`) sau. Nhờ vậy, Postgres lấy
 đúng các dòng trong khoảng ngày nhận phòng thay vì mọi booking của khách sạn. Cả hai lần đo đều đặt
 `max_parallel_workers_per_gather = 0`, vì `/dev/shm` 64MB mặc định của pod Postgres không đủ cho query song song trên
 bảng lớn.
 
-![EXPLAIN ANALYZE trước và sau index](../images/edai-1/dw-explain-index.png)
+![EXPLAIN ANALYZE trước khi có index](../images/edai-1/dw-explain-before.png)
 
-*Chú thích: Kết quả `EXPLAIN ANALYZE` trên PostgreSQL cho dashboard doanh thu (`gold.fact_bookings` 4,66 triệu dòng): sau khi thêm composite index `(hotel_key, checkin_date)` và `idx_dim_hotel_id`, thời gian chạy giảm từ 116,3 ms xuống 81,6 ms.*
+![EXPLAIN ANALYZE sau khi có index](../images/edai-1/dw-explain-after.png)
+
+*Chú thích: `EXPLAIN ANALYZE` query doanh thu của khách sạn 23059 (nhận phòng 15/01–15/02) trên `gold.fact_bookings` 5,06 triệu dòng, chạy trong 1 transaction rồi `ROLLBACK`: 189,4 ms khi bỏ 2 index của `optimize.sql`, 94,9 ms khi có index.*
