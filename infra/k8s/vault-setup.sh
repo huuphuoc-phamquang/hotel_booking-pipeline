@@ -4,6 +4,7 @@
 # 1. init (1 key share) lần đầu, ghi unseal key + root token ra VAULT_INIT_FILE; unseal sau mỗi lần pod khởi động lại
 # 2. KV v2 tại secret/; secret của booking-mcp chuyển từ Kubernetes Secret booking-mcp-env sang secret/agents/booking-mcp
 # 3. auth kubernetes: pod dùng ServiceAccount booking-mcp (namespace agents) chỉ đọc được đúng path của nó
+# 4. Secret nền tảng cho Vault Secrets Operator: chép 1 lần từ Secret k8s cũ, role vso-<namespace> chỉ đọc path của nó
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 INIT=${VAULT_INIT_FILE:?đặt VAULT_INIT_FILE tới file ngoài repo để giữ unseal key và root token}
@@ -33,4 +34,27 @@ v write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc > 
 echo 'path "secret/data/agents/booking-mcp" { capabilities = ["read"] }' | v policy write booking-mcp - > /dev/null
 v write auth/kubernetes/role/booking-mcp bound_service_account_names=booking-mcp \
   bound_service_account_namespaces=agents policies=booking-mcp ttl=1h > /dev/null
-echo "Vault sẵn sàng: secret/agents/booking-mcp, role booking-mcp"
+
+# 4. VSO (infra/k8s/vault-secrets.yaml): chép Secret k8s cũ vào Vault 1 lần (path đã có thì bỏ qua, Vault là nguồn
+#    duy nhất từ đó); mỗi namespace 1 role cho ServiceAccount vso-auth, chỉ đọc đúng path của namespace đó
+migrate() {   # <namespace> <Secret k8s> <path dưới secret/>
+  v kv get "secret/$3" > /dev/null 2>&1 && return
+  kubectl -n "$1" get secret "$2" -o json \
+    | python -c "import base64,json,sys; d=json.load(sys.stdin)['data']; print(json.dumps({'data': {k: base64.b64decode(x).decode() for k, x in d.items()}}))" \
+    | v write "secret/data/$3" - > /dev/null
+}
+role() {      # <role> <namespace> <path dưới secret/>
+  echo "path \"secret/data/$3\" { capabilities = [\"read\"] }" | v policy write "$1" - > /dev/null
+  v write "auth/kubernetes/role/$1" bound_service_account_names=vso-auth \
+    bound_service_account_namespaces="$2" policies="$1" ttl=1h > /dev/null
+}
+migrate data data-secrets platform/data
+migrate kubeflow ml-warehouse ml/warehouse
+migrate auth keycloak-clients auth/keycloak-clients
+migrate gateway vllm-key gateway/llm-key
+role vso-data data platform/data
+role vso-kubeflow kubeflow ml/warehouse
+role vso-ml ml ml/warehouse
+role vso-auth auth auth/keycloak-clients
+role vso-gateway gateway gateway/llm-key
+echo "Vault sẵn sàng: secret/agents/booking-mcp + 4 path cho VSO (platform/data, ml/warehouse, auth/keycloak-clients, gateway/llm-key)"

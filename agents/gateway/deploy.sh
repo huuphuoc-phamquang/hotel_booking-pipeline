@@ -1,26 +1,29 @@
 #!/usr/bin/env bash
 # Dựng Keycloak + agentgateway rồi cấp JWT cho kagent. Chạy từ gốc repo, kubectl trỏ cluster GKE:
-#   LLM_URL=https://<tunnel>.trycloudflare.com VLLM_KEY=<khoá vLLM> agents/gateway/deploy.sh
+#   LLM_URL=https://<tunnel>.trycloudflare.com VLLM_KEY=<khoá vLLM> VAULT_TOKEN=<token ghi secret/> agents/gateway/deploy.sh
 # Chạy lại khi tunnel đổi URL hoặc khi token sắp hết hạn (30 ngày): client secret giữ nguyên, token cấp mới.
+# Secret keycloak-clients, vllm-key ghi vào Vault; VSO (infra/k8s/vault-secrets.yaml) đồng bộ ra Secret k8s cùng tên.
 set -euo pipefail
-: "${LLM_URL:?thiếu LLM_URL}" "${VLLM_KEY:?thiếu VLLM_KEY}"
+export MSYS_NO_PATHCONV=1
+: "${LLM_URL:?thiếu LLM_URL}" "${VLLM_KEY:?thiếu VLLM_KEY}" "${VAULT_TOKEN:?thiếu VAULT_TOKEN}"
 CLIENTS="kagent data-agent policy-agent coordinator-agent"
+vkv() { kubectl -n vault exec -i vault-0 -- env VAULT_TOKEN="$VAULT_TOKEN" vault kv "$@"; }
 
 kubectl apply -f infra/k8s/keycloak.yaml -f infra/k8s/agentgateway.yaml --dry-run=client -o name >/dev/null   # kiểm cú pháp trước
 kubectl create namespace auth --dry-run=client -o yaml | kubectl apply -f -
-if ! kubectl -n auth get secret keycloak-clients >/dev/null 2>&1; then
-  args=(--from-literal=KC_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 16)")
+if ! vkv get secret/auth/keycloak-clients >/dev/null 2>&1; then
+  args=(KC_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 16)")
   for c in $CLIENTS; do
-    v=$(echo "$c" | tr a-z- A-Z_)_SECRET
-    args+=(--from-literal="$v=$(openssl rand -hex 24)")
+    args+=("$(echo "$c" | tr a-z- A-Z_)_SECRET=$(openssl rand -hex 24)")
   done
-  kubectl -n auth create secret generic keycloak-clients "${args[@]}"
+  vkv put secret/auth/keycloak-clients "${args[@]}" >/dev/null
 fi
+kubectl -n auth wait --for=create secret/keycloak-clients --timeout=120s   # chờ VSO đồng bộ lần đầu
 kubectl apply -f infra/k8s/keycloak.yaml
 kubectl -n auth rollout status deploy/keycloak --timeout=300s
 
 kubectl apply -f infra/k8s/agentgateway.yaml
-kubectl -n gateway create secret generic vllm-key --from-literal=key="$VLLM_KEY" --dry-run=client -o yaml | kubectl apply -f -
+vkv put secret/gateway/llm-key key="$VLLM_KEY" >/dev/null   # VSO cập nhật vllm-key rồi tự restart agentgateway
 host=${LLM_URL#https://}; host=${host%%/*}
 kubectl -n gateway create configmap agentgateway-config \
   --from-literal=config.yaml="$(sed "s/LLM_HOST/$host/g" agents/gateway/agentgateway.yaml)" --dry-run=client -o yaml | kubectl apply -f -
