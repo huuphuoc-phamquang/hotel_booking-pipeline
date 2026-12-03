@@ -42,11 +42,7 @@ Từ mốc `2025-07-01`, schema bảng `bookings` chuyển từ **v1** sang **v2
 - **Kiểm thử cục bộ:** `tests/processing/test_silver_bookings.py` chạy PySpark trên dữ liệu qua mốc `2025-07-01` để xác minh không mất dòng.
 - **Kiểm chứng trên dữ liệu thật (GKE):** job `processing/spark/bookings_quality.py` (dùng đúng `read_bookings` và `dedup_bookings`) chạy 4 luồng CPU ngay trong 1 pod `bookings-quality` (mất **19 phút 3 giây**) trên toàn bộ `s3a://landing/bookings` (**395 ngày**, `6.320` file, **3,5 GiB**).
 
-| Phiên bản (theo `dt`) | Số dòng | `room_type` có giá trị | `room_category` có giá trị | `channel` có giá trị |
-|---|---|---|---|---|
-| v1 (trước 2025-07-01) | 70.855.735 | 70.855.735 | 0 | 0 |
-| v2 (từ 2025-07-01) | 81.982.006 | 0 | 81.982.006 | 81.982.006 |
-
+Trước `read_bookings`, v1 (70.855.735 dòng) chỉ có `room_type`, v2 (81.982.006 dòng) chỉ có `room_category` và `channel`.
 Sau `read_bookings`, `room_category` không null ở dòng nào của cả hai phiên bản và không mất dòng nào. `channel` chỉ
 null ở 70.855.735 dòng v1, vì đây là cột mới của v2 mà dữ liệu cũ không có. Test cục bộ cho kết quả tương tự.
 
@@ -61,14 +57,8 @@ null ở 70.855.735 dòng v1, vì đây là cột mới của v2 mà dữ liệu
 `tests/processing/test_silver_bookings.py` kiểm tra cục bộ rằng mỗi `idempotency_key` còn một dòng và `status` khớp kết cục do
 generator sinh. Trên dữ liệu thật, phép đo dùng cùng lần chạy `processing/spark/bookings_quality.py` ở mục schema evolution.
 
-| | Số dòng |
-|---|---|
-| Bookings trên landing | 152.837.741 |
-| `idempotency_key` khác nhau | 149.839.353 |
-| Sau `dedup_bookings` | 149.839.353 |
-| Bản gửi trùng bị bỏ | 2.998.388 (1,962%; config 2%) |
-
-Sau dedup, số dòng bằng đúng số `idempotency_key` khác nhau: mỗi lần đặt còn đúng một dòng (dòng có `created_at`
+Landing có 152.837.741 booking với 149.839.353 `idempotency_key` khác nhau; `dedup_bookings` bỏ 2.998.388 bản gửi trùng
+(1,962%, config 2%). Sau dedup, số dòng bằng đúng số `idempotency_key` khác nhau: mỗi lần đặt còn đúng một dòng (dòng có `created_at`
 nhỏ nhất). Ảnh output ở mục schema evolution.
 
 <a id="edai-1-15"></a>
@@ -147,12 +137,8 @@ Nhánh đối soát tumbling 1 phút dùng watermark 10 phút, allowed lateness 
 `gold.stream_late_bookings`. Cửa sổ trượt 1 giờ chỉ đẩy event ra side output khi trễ quá 1 giờ 15 phút. Test e2e trên Docker xác nhận số đếm cộng side output bằng tổng thật của từng phút. Số liệu dưới đây lấy từ cùng
 lần chạy với baseline Flink.
 
-Số event bị đẩy ra side output (`late`) theo ngày:
-
-| Ngày | Baseline (watermark 0s) | Tối ưu (10 phút + 5 phút) | Truth: trễ > 15 phút theo `ingest_time − event_time` |
-|---|---|---|---|
-| 2026-01-01 | 8.326 | 1.719 | 25.934 |
-| 2026-01-02 | 7.339 | 615 | 25.881 |
+Số event bị đẩy ra side output (`late`) theo ngày nằm ở ảnh đối soát của mục Flink Baseline: ngày 01-01 baseline
+8.326, bản tối ưu 1.719, truth trễ > 15 phút 25.934.
 
 Watermark 10 phút cộng allowed lateness 5 phút nhận lại các event trễ tới 15 phút. Mốc này dựa trên bảng độ trễ trong
 `data_generator.md`: phần lớn event mobile trễ 5–20 phút (20,09% trễ quá 10 phút, 10,03% trễ quá 15 phút), còn webhook thanh toán trễ
@@ -178,12 +164,8 @@ trễ theo từng nguồn.
 
 `DedupByEventId` khử trùng theo `idempotency_key`. Hàm giữ một cờ `seen` cho mỗi khoá và đăng ký timer
 xoá cờ khi watermark vượt `event_time` + 5 giờ, nên state không tăng mãi. Data contract chặn event sai trước watermark:
-event thiếu `event_time` vào topic `booking_events_dlq` kèm `reason`. Số liệu lấy từ cùng lần chạy với baseline Flink.
-
-| Ngày | Bản gửi trùng (truth) | Baseline thừa | Tối ưu thừa |
-|---|---|---|---|
-| 2026-01-01 | 7.547 | +7.547 | +43 |
-| 2026-01-02 | 7.437 | +7.852 | −18 |
+event thiếu `event_time` vào topic `booking_events_dlq` kèm `reason`. Số liệu lấy từ cùng lần chạy với baseline Flink
+(ảnh đối soát ở mục Flink Baseline): ngày 01-01 có 7.547 bản trùng, baseline thừa +7.547, bản tối ưu +43.
 
 Baseline đếm cả bản gửi lại, nên phần thừa bằng đúng số bản trùng. Bản tối ưu chỉ còn lệch 0,011% và 0,005%. Phần lệch
 nhỏ còn lại do job restart 3 lần trong lúc chạy (lỗi timer, autoscaler gỡ JobManager, apply cấu hình). Sink JDBC là
