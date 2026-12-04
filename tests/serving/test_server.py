@@ -85,6 +85,18 @@ async def test_search_policy_maps_chunks(monkeypatch):
     assert chunks == [server.Chunk(chunk_id="refund.md#0", text="Huỷ miễn phí trước 24 giờ", score=0.12)]
 
 
+async def test_search_policy_realigns_feast_columns(monkeypatch):
+    class _Res:  # đúng output Feast 0.68 trên GKE: text/distance xếp theo chunk_id đã sort
+        def to_dict(self):
+            return {"chunk_id": ["cancellation.md#0", "refund.md#0", "overbooking.md#0"],
+                    "text": ["huỷ", "bán vượt", "hoàn tiền"], "distance": [0.234, 0.391, 0.272]}
+    monkeypatch.setattr(server, "_embedder", _FakeEmbedder())
+    monkeypatch.setattr(server.store, "retrieve_online_documents_v2", lambda **kw: _Res(), raising=False)
+    chunks = await server.search_policy("hoàn tiền?", top_k=3)
+    assert [(c.chunk_id, c.text, c.score) for c in chunks] == [
+        ("cancellation.md#0", "huỷ", 0.234), ("refund.md#0", "hoàn tiền", 0.272), ("overbooking.md#0", "bán vượt", 0.391)]
+
+
 async def test_search_policy_failure_counted(monkeypatch):
     def _boom(**kw):
         raise RuntimeError("vector index missing")

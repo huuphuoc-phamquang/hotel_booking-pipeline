@@ -256,8 +256,11 @@ async def search_policy(question: str, top_k: int = 4) -> list[Chunk]:
         res = (await asyncio.to_thread(store.retrieve_online_documents_v2,
                                        features=["policy_chunks:text", "policy_chunks:embedding"],
                                        query=vec, top_k=top_k)).to_dict()
-        return [Chunk(chunk_id=c, text=t, score=s)
-                for c, t, s in zip(res["chunk_id"], res["text"], res["distance"])]
+        # shortcut: Feast 0.68 trả chunk_id theo thứ tự distance nhưng text/distance theo thứ tự chunk_id đã sort;
+        # ghép lại theo vị trí sort, bỏ khi nâng Feast có bản sửa
+        ids = res["chunk_id"]
+        pos = sorted(range(len(ids)), key=ids.__getitem__)
+        return [Chunk(chunk_id=c, text=res["text"][p], score=res["distance"][p]) for c, p in zip(ids, pos)]
     except Exception:
         TOOL_FAILURES.labels("search_policy").inc()
         raise
