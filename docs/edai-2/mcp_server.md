@@ -11,7 +11,7 @@ Hai probe `/healthz` (liveness) và `/readyz` (readiness — chỉ trả `200` k
 
 ![Healthcheck, validation và async của booking-mcp](../images/edai-2/booking-mcp-api-checks.png)
 
-*Chú thích: Kiểm thử `booking-mcp` trên GKE: `/healthz` và `/readyz` trả `200`, dữ liệu sai schema bị Pydantic chặn `422`, và gọi 50 lần đồng thời bằng `asyncio.gather` nhanh hơn 1,4× (`1,19 s` vs `1,66 s`).*
+*Chú thích: Kiểm thử `booking-mcp` trên GKE: `/healthz` và `/readyz` trả `200`, dữ liệu sai schema bị Pydantic chặn `422`, và gọi 50 lần đồng thời bằng `asyncio.gather` nhanh hơn 1,1× (`1,78 s` vs `2,01 s`), không lỗi lần nào.*
 
 <a id="edai-2-17"></a>
 ## Xử lý bất đồng bộ (Async) cho truy vấn đồng thời
@@ -21,7 +21,7 @@ Mọi tool và endpoint là `async def`; Feast online được đọc bằng `ge
 khách, khách sạn thật, một lần tuần tự và một lần đồng thời bằng `asyncio.gather` trên cùng một phiên MCP (cùng lần chạy
 ở mục trên).
 
-50 lần gọi tuần tự mất 1,66 s, gọi đồng thời mất 1,19 s, tức nhanh hơn 1,4 lần và không lỗi lần nào. Mức tăng còn hạn
+50 lần gọi tuần tự mất 2,01 s, gọi đồng thời mất 1,78 s, tức nhanh hơn 1,1 lần và không lỗi lần nào. Mức tăng còn hạn
 chế vì cả 50 lời gọi cùng đọc online store qua một pod và một kết nối PostgreSQL; ảnh ở mục trên.
 
 <a id="edai-2-18"></a>
@@ -33,13 +33,13 @@ Jenkins deploy bằng `helm upgrade --install --atomic --timeout 5m`, nên nếu
 revision trước. Phép thử chạy trên GKE: upgrade booking-mcp sang một image tag không tồn tại với
 `--atomic --timeout 90s`.
 
-Upgrade thất bại sau 90 giây vì pod mới không kéo được image, và Helm tự rollback: `helm history` ghi revision 3
-`failed` và revision 4 "Rollback to 2". Trong suốt quá trình, pod cũ vẫn Running và phục vụ request nhờ
+Upgrade thất bại sau 90 giây vì pod mới không Ready kịp (`Updated: 1/2`), và Helm tự rollback: `helm history` ghi revision 38
+`failed` và revision 39 "Rollback to 37". Trong suốt quá trình, pod cũ vẫn Running và phục vụ request nhờ
 `maxUnavailable: 0`; sau rollback, Deployment tự khôi phục về phiên bản image ổn định trước đó.
 
 ![helm upgrade --atomic tự rollback](../images/edai-2/helm-atomic-rollback.png)
 
-*Chú thích: Output `helm history` chứng minh cơ chế tự phục hồi: revision 3 nâng cấp lên image lỗi bị fail sau 90s và Helm `--atomic` tự tạo revision 4 `Rollback to 2` mà không làm gián đoạn pod cũ.*
+*Chú thích: Output `helm history` chứng minh cơ chế tự phục hồi: revision 38 nâng cấp lên image lỗi bị fail sau 90s và Helm `--atomic` tự tạo revision 39 `Rollback to 37`, image vẫn là `baa3a8b` mà không làm gián đoạn pod cũ.*
 
 <a id="edai-2-19"></a>
 ## Triển khai data-agent với multi-replica và auto-scale (KEDA)
