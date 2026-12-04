@@ -7,4 +7,4 @@ pip install -q apache-airflow-providers-apache-spark acryl-datahub-airflow-plugi
 export AIRFLOW__CORE__LOAD_EXAMPLES=False AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=sqlite:////tmp/airflow.db
 airflow db migrate > /dev/null
 # DAG import governance/, gold_checks, drift_stats như khi deploy (thư mục DAG + các thư mục chung trong PYTHONPATH)
-PYTHONPATH=edai1:edai1/dags:edai2/dags python -m pytest tests/test_dag_integrity.py -q -p no:cacheprovider
+PYTHONPATH=.:orchestration/dags python -m pytest tests/orchestration/test_dag_integrity.py -q -p no:cacheprovider

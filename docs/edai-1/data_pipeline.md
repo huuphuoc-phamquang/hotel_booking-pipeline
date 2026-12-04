@@ -7,7 +7,7 @@ Mọi lần chạy dưới đây diễn ra trên GKE (Airflow 2.10.5), dữ li�
 <a id="edai-1-22"></a>
 ## Giai đoạn Ingest · Pipeline DP1 (Raw → Bronze)
 
-DP1 gồm hai DAG: `dp1_load_dims` (nạp 4 bảng danh mục) và `dp1_ingest_bronze` (`check_landing` → ingest bằng Spark trên Kubernetes → validate). Các kết nối (Connections) và biến dùng chung (Variables như `spark_image`, `landing_start_date`) được quản lý tập trung trong Airflow thay vì ghi cứng trong code. DAG tắt tự động chạy bù (`catchup=False`) và nạp dữ liệu lịch sử bằng `airflow dags backfill`; cấu trúc DAG được kiểm tra tự động qua `tests/test_dag_integrity.py`.
+DP1 gồm hai DAG: `dp1_load_dims` (nạp 4 bảng danh mục) và `dp1_ingest_bronze` (`check_landing` → ingest bằng Spark trên Kubernetes → validate). Các kết nối (Connections) và biến dùng chung (Variables như `spark_image`, `landing_start_date`) được quản lý tập trung trong Airflow thay vì ghi cứng trong code. DAG tắt tự động chạy bù (`catchup=False`) và nạp dữ liệu lịch sử bằng `airflow dags backfill`; cấu trúc DAG được kiểm tra tự động qua `tests/orchestration/test_dag_integrity.py`.
 
 `dp1_load_dims` nạp 4 bảng dim. `dp1_ingest_bronze` chạy đủ 12 task (4 bảng × check → ingest → validate),
 tất cả đều success.
@@ -28,7 +28,7 @@ tất cả đều success.
 ## Giai đoạn Validate · Pipeline DP1 (Raw → Bronze)
 
 `validate_bronze` dùng Great Expectations 1.x (`governance/bronze_checks.py`, context ephemeral, chỉ đọc
-các cột cần kiểm). `tests/test_bronze_checks.py` cho thấy landing của generator qua hết các kiểm tra, còn các lỗi cài
+các cột cần kiểm). `tests/governance/test_bronze_checks.py` cho thấy landing của generator qua hết các kiểm tra, còn các lỗi cài
 vào (giá âm, `quote_id` trùng, partition rỗng) đều bị bắt.
 
 `validate_bookings` chạy Great Expectations trên từng shard Bronze (34/34 metric) rồi đẩy kết quả
@@ -45,7 +45,7 @@ DAG `dp2_bronze_to_gold` đợi DP1 cùng ngày bằng `ExternalTaskSensor`, r�
 
 1. `silver_bookings` (Spark, xử lý tăng dần theo từng ngày).
 2. `stage_gold` (Spark ghi staging và `gold.hotel_rooms`).
-3. `upsert_gold`: `sql/dp2_upsert_gold.sql` chạy trong một transaction, cập nhật `dim_customer`, `dim_hotel` SCD2 và
+3. `upsert_gold`: `warehouse/sql/dp2_upsert_gold.sql` chạy trong một transaction, cập nhật `dim_customer`, `dim_hotel` SCD2 và
    `fact_bookings`; fact join theo khoảng hiệu lực của phiên bản dim.
 
 Quotes (khoảng 15 tỷ dòng/năm) giữ ở lakehouse `silver.stg_quotes` (Iceberg, phân vùng theo ngày) thay vì đưa vào Gold
@@ -62,7 +62,7 @@ dòng huỷ ngay trong ngày), `dim_hotel` 50.000 dòng, `dim_customer` 370.969 
 <a id="edai-1-25"></a>
 ## Giai đoạn Validate · Pipeline DP2 (Bronze → Silver → Gold)
 
-`validate_gold` gồm 5 kiểm tra SQL (`dags/gold_checks.py`); `tests/test_gold_sql.py` chạy các kiểm tra
+`validate_gold` gồm 5 kiểm tra SQL (`dags/gold_checks.py`); `tests/warehouse/test_gold_sql.py` chạy các kiểm tra
 này trên Postgres thật. Mỗi kiểm tra đẩy một `AssertionRunEvent` lên DataHub. Gold dùng SQL thay cho Great Expectations
 vì dữ liệu đã nằm sẵn trong PostgreSQL.
 
@@ -80,7 +80,7 @@ Cả 5 kiểm tra đều đạt.
 <a id="edai-1-26"></a>
 ## Giai đoạn Ingest · Pipeline DP3 (Tính Offline Features)
 
-DAG `dp3_offline_features` chạy `sql/dp3_features.sql`, upsert `feat_customer_booking_stats` và
+DAG `dp3_offline_features` chạy `warehouse/sql/dp3_features.sql`, upsert `feat_customer_booking_stats` và
 `feat_hotel_demand` trực tiếp trên Gold trong một transaction. `event_timestamp` lấy mốc cuối ngày dữ liệu chứ không phải giờ
 máy, nhờ đó backfill sinh đủ lịch sử point-in-time cho training. Task validate phát Airflow Dataset để kích hoạt
 materialize.
@@ -98,7 +98,7 @@ dòng `feat_customer_booking_stats` và 46.655 dòng `feat_hotel_demand` (các k
 ## Giai đoạn Validate · Pipeline DP3 (Tính Offline Features)
 
 `validate_features` kiểm tra ba điều: có dữ liệu cho ngày chạy, tỉ lệ nằm trong [0, 1], và
-`event_timestamp` ≤ `created` (`dags/gold_checks.py`; `tests/test_gold_sql.py` chạy trên Postgres thật).
+`event_timestamp` ≤ `created` (`dags/gold_checks.py`; `tests/warehouse/test_gold_sql.py` chạy trên Postgres thật).
 
 Ba kiểm tra của `feat_hotel_demand` (`hotel_rows_for_ds`, `hotel_rate_in_0_1`, `event_before_created`) đều
 đạt và hiện trên DataHub. `feat_customer_booking_stats` cũng có dấu đạt (ảnh lineage).

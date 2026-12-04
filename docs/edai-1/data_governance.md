@@ -8,7 +8,7 @@ Mọi lần chạy dưới đây diễn ra trên GKE (Airflow 2.10.5), dữ li�
 ## Lineage của pipeline DP1 (Landing → Bronze)
 
 `emit_datahub.py` khai báo lineage của DP1 (landing → `raw_bookings`). Schema của 3 zone được ingest lên
-DataHub bằng job `k8s/datahub-ingest.yaml`: 8 bảng Bronze, 2 bảng Silver, 16 bảng Gold.
+DataHub bằng job `infra/k8s/datahub-ingest.yaml`: 8 bảng Bronze, 2 bảng Silver, 16 bảng Gold.
 
 Ảnh dưới là lineage của cả ba pipeline, đọc từ trái sang phải: bên trái là task DP1 → các bảng `lake/bronze/raw_*`,
 ở giữa là DP2 → Silver → staging Gold → `fact_bookings`, bên phải là DP3 → bảng `feat_*`.

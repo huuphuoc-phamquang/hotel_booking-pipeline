@@ -10,28 +10,26 @@ Bản baseline của `silver_quotes` (`silver_quotes.py hotel_baseline`) join `q
 - **Dữ liệu đầu vào:**
   - Bảng `quotes` đầy đủ 395 ngày (**104,7 GiB**, khoảng **13,3 tỷ dòng** trong `6.320` file Parquet), đọc trực tiếp từ `s3a://landing/quotes`.
   - Bảng danh mục khách sạn `raw_hotels` (**50.000 dòng**).
-- **Hạ tầng chạy (GKE):** 6 máy ảo Spot (`n2-standard-8`, tổng 6 executor × 6 core × 18 GB RAM), gắn Local SSD để chứa dữ liệu tạm khi shuffle.
+- **Hạ tầng chạy (GKE):** 2 máy ảo Spot (`n2-standard-8`, 2 executor × 6 core × 18 GB RAM, do quota 32 vCPU), gắn Local SSD để chứa dữ liệu tạm khi shuffle.
 - **Cấu hình Spark:** chia thành `1.500` partition khi join (`spark.sql.shuffle.partitions = 1500`) và dùng `sink = noop` (không ghi kết quả ra đĩa để đo thuần tốc độ xử lý join, tránh thời gian ghi lên MinIO làm nhiễu phép so sánh).
-- **Đo:** số liệu trong bảng rút từ event log Spark trên MinIO bằng `spark_jobs/event_log_stats.py`.
+- **Đo:** số liệu rút từ event log Spark của pod chạy job bằng `processing/spark/event_log_stats.py`.
 
-Khi join `quotes ⋈ hotels` chỉ theo `hotel_id` (`hotel_baseline`), lệch phân phối (Zipf `a = 0,8`, khách sạn có nhiều lượt xem nhất chiếm khoảng 2,6% lượt xem) dồn **348.457.885 dòng, 9,78 GB vào một partition, gấp 47 lần trung vị** (6,7 triệu dòng, 212 MB). Một task straggler chạy tới **357,7 s** (trong khi trung vị chỉ **5,5 s**), gây spill **119,9 GB**; cả ứng dụng mất **1.084 s**.
+Khi join `quotes ⋈ hotels` chỉ theo `hotel_id` (`hotel_baseline`), lệch phân phối (Zipf `a = 0,8`, khách sạn có nhiều lượt xem nhất chiếm khoảng 2,6% lượt xem) dồn **9,78 GB vào một partition, gấp 47 lần trung vị** (212 MB). Một task straggler chạy tới **458,0 s** (trong khi trung vị chỉ **5,5 s**), gây spill **119,7 GB**.
 
 <a id="edai-1-12"></a>
 ## Xử lý lệch phân phối (Data Skew) trong Spark
 
 Trên cùng cluster và dữ liệu, `silver_quotes` so sánh 3 chế độ join `quotes ⋈ hotels` theo `hotel_id` (`hotel_baseline`, `hotel_aqe`, `hotel_broadcast`).
 
-| Bài | Chế độ | Ứng dụng | Stage join: task | Task max / trung vị | Partition lớn nhất | Spill |
-|---|---|---|---|---|---|---|
-| Khoá `hotel_id` (⋈ hotels) | `hotel_baseline` | 1.084 s | 1.500 | **357,7 / 5,5 s** | 9,78 GB, 47 × | 119,9 GB |
-| | `hotel_aqe` | 815 s | 1.712 | 41,7 / 5,5 s | 1,02 GB, 5 × | 72,4 GB |
-| | `hotel_broadcast` | **345 s** | không shuffle | — | — | 0 |
+![Output event_log_stats của 3 chế độ](../images/edai-1/skew-rerun-log.png)
+
+*Output `event_log_stats.py`: khối `opt 8701 s` là `hotel_aqe`, `baseline 5329 s` là `hotel_baseline`, `opt 7643 s` là `hotel_broadcast` (theo giờ bắt đầu ở 3 dòng đầu).* Tổng thời gian ứng dụng không dùng để so sánh: stage đọc `quotes` chiếm phần lớn, và MinIO khởi động lại lúc 15:55 UTC giữa lượt baseline nên trung vị task đọc tăng từ 20,6 s lên khoảng 93 s.
 
 Các bước phân tích và tối ưu:
 
-1. **Tìm skew ở mức partition (`hotel_baseline`).** Join theo `hotel_id` dồn khách sạn nóng nhất vào một partition 9,78 GB. Một task chạy gần 6 phút (357,7 s) trong khi các task khác chỉ vài giây (trung vị 5,5 s), và cả stage chỉ xong khi task đó xong.
-2. **AQE skew join (`hotel_aqe`).** AQE phát hiện partition lớn hơn 5 × trung vị và > 256 MB, tự động tách thành nhiều phần và nhân bản phía `hotels` tương ứng. Số task tăng từ 1.500 lên 1.712, partition lớn nhất còn 1,02 GB (5 × trung vị), task chậm nhất giảm từ 357,7 s xuống 41,7 s, và cả ứng dụng nhanh hơn 25% (815 s).
-3. **Broadcast (`hotel_broadcast`).** Bảng `hotels` chỉ có 50.000 dòng nên được gửi nguyên bảng tới mọi executor, và `quotes` không phải shuffle. Không còn partition lệch, spill về 0, ứng dụng chỉ còn 345 s (nhanh hơn baseline 68%). Đây là cách rẻ nhất khi phía nhỏ đủ nhỏ.
+1. **Tìm skew ở mức partition (`hotel_baseline`).** Join theo `hotel_id` dồn khách sạn nóng nhất vào một partition 9,78 GB. Một task chạy gần 8 phút (458,0 s) trong khi các task khác chỉ vài giây (trung vị 5,5 s), và cả stage chỉ xong khi task đó xong.
+2. **AQE skew join (`hotel_aqe`).** AQE phát hiện partition lớn hơn 5 × trung vị và > 256 MB, tự động tách thành nhiều phần và nhân bản phía `hotels` tương ứng. Số task tăng từ 1.500 lên 1.712, partition lớn nhất còn 1,02 GB (khoảng 5 × trung vị 221 MB), task chậm nhất giảm từ 458,0 s xuống 41,5 s, spill giảm từ 119,7 GB xuống 73,5 GB.
+3. **Broadcast (`hotel_broadcast`).** Bảng `hotels` chỉ có 50.000 dòng nên được gửi nguyên bảng tới mọi executor, và `quotes` không phải shuffle. Không còn stage join, không còn partition lệch và spill về 0. Đây là cách rẻ nhất khi phía nhỏ đủ nhỏ.
 
 <a id="edai-1-13"></a>
 ## Xử lý thay đổi lược đồ (Schema Evolution) trong Spark
@@ -39,14 +37,10 @@ Các bước phân tích và tối ưu:
 Từ mốc `2025-07-01`, schema bảng `bookings` chuyển từ **v1** sang **v2** (đổi tên cột `room_type` → `room_category` và thêm cột mới `channel`):
 
 - **Cách xử lý (`silver_bookings.py`):** hàm `read_bookings` bật `mergeSchema` khi đọc Parquet và gộp hai cột bằng `coalesce(room_category, room_type)` để đưa toàn bộ dữ liệu về cùng một lược đồ.
-- **Kiểm thử cục bộ:** `tests/test_silver_bookings.py` chạy PySpark trên dữ liệu qua mốc `2025-07-01` để xác minh không mất dòng.
-- **Kiểm chứng trên dữ liệu thật (GKE):** job `spark_jobs/bookings_quality.py` (dùng đúng `read_bookings` và `dedup_bookings`) chạy 6 luồng CPU ngay trong 1 pod `bookings-quality` (mất **6 phút 10 giây**) trên toàn bộ `s3a://landing/bookings` (**395 ngày**, `6.320` file, **3,5 GiB**).
+- **Kiểm thử cục bộ:** `tests/processing/test_silver_bookings.py` chạy PySpark trên dữ liệu qua mốc `2025-07-01` để xác minh không mất dòng.
+- **Kiểm chứng trên dữ liệu thật (GKE):** job `processing/spark/bookings_quality.py` (dùng đúng `read_bookings` và `dedup_bookings`) chạy 4 luồng CPU ngay trong 1 pod `bookings-quality` (mất **19 phút 3 giây**) trên toàn bộ `s3a://landing/bookings` (**395 ngày**, `6.320` file, **3,5 GiB**).
 
-| Phiên bản (theo `dt`) | Số dòng | `room_type` có giá trị | `room_category` có giá trị | `channel` có giá trị |
-|---|---|---|---|---|
-| v1 (trước 2025-07-01) | 70.855.735 | 70.855.735 | 0 | 0 |
-| v2 (từ 2025-07-01) | 81.982.006 | 0 | 81.982.006 | 81.982.006 |
-
+Trước `read_bookings`, v1 (70.855.735 dòng) chỉ có `room_type`, v2 (81.982.006 dòng) chỉ có `room_category` và `channel`.
 Sau `read_bookings`, `room_category` không null ở dòng nào của cả hai phiên bản và không mất dòng nào. `channel` chỉ
 null ở 70.855.735 dòng v1, vì đây là cột mới của v2 mà dữ liệu cũ không có. Test cục bộ cho kết quả tương tự.
 
@@ -58,23 +52,17 @@ null ở 70.855.735 dòng v1, vì đây là cột mới của v2 mà dữ liệu
 ## Xử lý các lỗi dữ liệu offline khác (trùng lặp, ép kiểu, giá trị âm)
 
 `dedup_bookings` khử trùng theo `idempotency_key` bằng `row_number` sắp theo `created_at`.
-`tests/test_silver_bookings.py` kiểm tra cục bộ rằng mỗi `idempotency_key` còn một dòng và `status` khớp kết cục do
-generator sinh. Trên dữ liệu thật, phép đo dùng cùng lần chạy `spark_jobs/bookings_quality.py` ở mục schema evolution.
+`tests/processing/test_silver_bookings.py` kiểm tra cục bộ rằng mỗi `idempotency_key` còn một dòng và `status` khớp kết cục do
+generator sinh. Trên dữ liệu thật, phép đo dùng cùng lần chạy `processing/spark/bookings_quality.py` ở mục schema evolution.
 
-| | Số dòng |
-|---|---|
-| Bookings trên landing | 152.837.741 |
-| `idempotency_key` khác nhau | 149.839.353 |
-| Sau `dedup_bookings` | 149.839.353 |
-| Bản gửi trùng bị bỏ | 2.998.388 (1,962%; config 2%) |
-
-Sau dedup, số dòng bằng đúng số `idempotency_key` khác nhau: mỗi lần đặt còn đúng một dòng (dòng có `created_at`
+Landing có 152.837.741 booking với 149.839.353 `idempotency_key` khác nhau; `dedup_bookings` bỏ 2.998.388 bản gửi trùng
+(1,962%, config 2%). Sau dedup, số dòng bằng đúng số `idempotency_key` khác nhau: mỗi lần đặt còn đúng một dòng (dòng có `created_at`
 nhỏ nhất). Ảnh output ở mục schema evolution.
 
 <a id="edai-1-15"></a>
 ## Tích hợp Spark Job vào Airflow Pipeline (DP2)
 
-Trên GKE, DAG `dp2_bronze_to_gold` xử lý dữ liệu theo từng ngày. Đầu tiên, task `silver_bookings` đẩy job Spark lên Kubernetes để đọc dữ liệu của ngày và gộp vào bảng Iceberg ở tầng Silver (đã đối chiếu khớp với chạy toàn bảng trong `tests/test_silver_bookings.py`). Khi pod Spark chạy xong (`exit code: 0`), `stage_gold` và `upsert_gold` tiếp tục đẩy dữ liệu lên tầng Gold qua JDBC/SQL; toàn bộ log được lưu trên MinIO (`s3://lake/airflow-logs`) để xem trực tiếp trên Airflow UI.
+Trên GKE, DAG `dp2_bronze_to_gold` xử lý dữ liệu theo từng ngày. Đầu tiên, task `silver_bookings` đẩy job Spark lên Kubernetes để đọc dữ liệu của ngày và gộp vào bảng Iceberg ở tầng Silver (đã đối chiếu khớp với chạy toàn bảng trong `tests/processing/test_silver_bookings.py`). Khi pod Spark chạy xong (`exit code: 0`), `stage_gold` và `upsert_gold` tiếp tục đẩy dữ liệu lên tầng Gold qua JDBC/SQL; toàn bộ log được lưu trên MinIO (`s3://lake/airflow-logs`) để xem trực tiếp trên Airflow UI.
 
 ![Graph DP2](../images/edai-1/airflow-dp2-graph.png)
 
@@ -147,12 +135,8 @@ Nhánh đối soát tumbling 1 phút dùng watermark 10 phút, allowed lateness 
 `gold.stream_late_bookings`. Cửa sổ trượt 1 giờ chỉ đẩy event ra side output khi trễ quá 1 giờ 15 phút. Test e2e trên Docker xác nhận số đếm cộng side output bằng tổng thật của từng phút. Số liệu dưới đây lấy từ cùng
 lần chạy với baseline Flink.
 
-Số event bị đẩy ra side output (`late`) theo ngày:
-
-| Ngày | Baseline (watermark 0s) | Tối ưu (10 phút + 5 phút) | Truth: trễ > 15 phút theo `ingest_time − event_time` |
-|---|---|---|---|
-| 2026-01-01 | 8.326 | 1.719 | 25.934 |
-| 2026-01-02 | 7.339 | 615 | 25.881 |
+Số event bị đẩy ra side output (`late`) theo ngày nằm ở ảnh đối soát của mục Flink Baseline: ngày 01-01 baseline
+8.326, bản tối ưu 1.719, truth trễ > 15 phút 25.934.
 
 Watermark 10 phút cộng allowed lateness 5 phút nhận lại các event trễ tới 15 phút. Mốc này dựa trên bảng độ trễ trong
 `data_generator.md`: phần lớn event mobile trễ 5–20 phút (20,09% trễ quá 10 phút, 10,03% trễ quá 15 phút), còn webhook thanh toán trễ
@@ -178,12 +162,8 @@ trễ theo từng nguồn.
 
 `DedupByEventId` khử trùng theo `idempotency_key`. Hàm giữ một cờ `seen` cho mỗi khoá và đăng ký timer
 xoá cờ khi watermark vượt `event_time` + 5 giờ, nên state không tăng mãi. Data contract chặn event sai trước watermark:
-event thiếu `event_time` vào topic `booking_events_dlq` kèm `reason`. Số liệu lấy từ cùng lần chạy với baseline Flink.
-
-| Ngày | Bản gửi trùng (truth) | Baseline thừa | Tối ưu thừa |
-|---|---|---|---|
-| 2026-01-01 | 7.547 | +7.547 | +43 |
-| 2026-01-02 | 7.437 | +7.852 | −18 |
+event thiếu `event_time` vào topic `booking_events_dlq` kèm `reason`. Số liệu lấy từ cùng lần chạy với baseline Flink
+(ảnh đối soát ở mục Flink Baseline): ngày 01-01 có 7.547 bản trùng, baseline thừa +7.547, bản tối ưu +43.
 
 Baseline đếm cả bản gửi lại, nên phần thừa bằng đúng số bản trùng. Bản tối ưu chỉ còn lệch 0,011% và 0,005%. Phần lệch
 nhỏ còn lại do job restart 3 lần trong lúc chạy (lỗi timer, autoscaler gỡ JobManager, apply cấu hình). Sink JDBC là
@@ -199,7 +179,7 @@ Checkpoint unaligned EXACTLY_ONCE lên MinIO hoàn tất đều đặn: khoảng
 <a id="edai-1-19"></a>
 ## Tổng hợp theo cửa sổ trượt (Sliding Window) trong Flink
 
-Đoạn code window trong `edai1/flink_jobs/booking_events_window.py` (hàm `main`):
+Đoạn code window trong `processing/flink/booking_events_window.py` (hàm `main`):
 
 ```python
 wm = WatermarkStrategy.for_bounded_out_of_orderness(MAX_OUT_OF_ORDER).with_timestamp_assigner(EventTimeAssigner())

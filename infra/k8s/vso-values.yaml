@@ -1,0 +1,12 @@
+# Vault Secrets Operator: đồng bộ KV của Vault ra Kubernetes Secret cùng tên (infra/k8s/vault-secrets.yaml), nên pod
+# dùng secretKeyRef / envFrom (MinIO, Airflow, agentgateway, KFP) không phải sửa. booking-mcp vẫn dùng Agent Injector.
+#   helm repo add hashicorp https://helm.releases.hashicorp.com
+#   helm upgrade --install vault-secrets-operator hashicorp/vault-secrets-operator --version 2.0.0 -n vault -f infra/k8s/vso-values.yaml
+defaultVaultConnection:
+  enabled: true
+  address: http://vault.vault.svc.cluster.local:8200
+controller:
+  manager:
+    resources:
+      requests: { cpu: 50m, memory: 64Mi }
+      limits: { cpu: 200m, memory: 256Mi }

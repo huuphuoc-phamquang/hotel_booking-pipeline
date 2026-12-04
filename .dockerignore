@@ -1,0 +1,14 @@
+# Mọi image build từ gốc repo; Dockerfile chỉ COPY thư mục mình cần, file này giữ context nhỏ
+.git
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.hypothesis
+tests/
+docs/
+notebooks/
+infra/terraform/
+infra/docker/.env
+llm/bench/
+*.parquet
+data/

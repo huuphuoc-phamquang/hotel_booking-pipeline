@@ -5,7 +5,7 @@ Giữ sẵn worker cho agent để giảm chi phí và độ trễ khởi độn
 <a id="edai-2-27"></a>
 ## Chế độ Warm-up cho agent (Agent Fleet Architecture)
 
-Hệ thống đã triển khai chế độ Warm-up theo mô hình **Agent Fleet** của Agent Substrate tại [agent-substrate-v1.yaml](../../edai2/k8s/agent-substrate-v1.yaml):
+Hệ thống đã triển khai chế độ Warm-up theo mô hình **Agent Fleet** của Agent Substrate tại [agent-substrate-v1.yaml](../../infra/k8s/agent-substrate-v1.yaml):
 
 - **Pool worker warm dùng chung (`WorkerPool/agents-warm`):** duy trì sẵn `2/2 Ready` worker gVisor, kết hợp RustFS (`s3://ate-snapshots`) lưu golden snapshot và actor checkpoint.
 - **Chia sẻ tài nguyên giữa các agent:** cả 4 agent (`data-agent`, `policy-agent`, `policy-agent-v2`, `coordinator-agent`, đều `Ready=True`) chạy ghép kênh trên đúng 2 worker pod thay vì cấp Deployment riêng cho từng agent.

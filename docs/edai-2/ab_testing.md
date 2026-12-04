@@ -5,7 +5,7 @@ A/B testing cho agent, LLM và model inference.
 <a id="edai-2-52"></a>
 ## A/B test cho Agent với ModelConfig và Prompt khác nhau
 
-policy-agent có hai bản chạy song song trong [`agents/agents-gke.yaml`](../../edai2/agents/agents-gke.yaml):
+policy-agent có hai bản chạy song song trong [`agents/agents-gke.yaml`](../../agents/agents-gke.yaml):
 
 | | policy-agent (v1) | policy-agent-v2 |
 |---|---|---|
@@ -13,9 +13,9 @@ policy-agent có hai bản chạy song song trong [`agents/agents-gke.yaml`](../
 | Prompt | trả lời ngắn gọn | tối đa 3 câu, câu cuối ghi nguồn (tool, chunk_id) |
 | Tool, HITL | 4 tool, `apply_overbooking` cần duyệt | giống v1 |
 
-`agentgateway` ([`gateway/agentgateway.yaml`](../../edai2/gateway/agentgateway.yaml)) chia route `/a2a/policy-agent` **50/50** giữa hai bản (còn `/a2a/policy-agent-v2` gọi thẳng v2). Metric được Prometheus thu thập và trực quan hóa trên dashboard Grafana [`agent-ab`](../../edai2/observability/dashboards/agent-ab.json) (số request, tỉ lệ lỗi, latency p50/p95 và token theo từng bản/model).
+`agentgateway` ([`agents/gateway/agentgateway.yaml`](../../agents/gateway/agentgateway.yaml)) chia route `/a2a/policy-agent` **50/50** giữa hai bản (còn `/a2a/policy-agent-v2` gọi thẳng v2). Metric được Prometheus thu thập và trực quan hóa trên dashboard Grafana [`agent-ab`](../../observability/dashboards/agent-ab.json) (số request, tỉ lệ lỗi, latency p50/p95 và token theo từng bản/model).
 
-[`tests/ab_agent.py`](../../edai2/tests/ab_agent.py) gửi 20 câu hỏi (xác suất huỷ, chính sách, bán vượt) qua
+[`tests/load/ab_agent.py`](../../tests/load/ab_agent.py) gửi 20 câu hỏi (xác suất huỷ, chính sách, bán vượt) qua
 `/a2a/policy-agent/` và ghi bản trả lời theo `kagent_app_name`:
 
 | Bản | Lượt | p50 | max | completed | tool lỗi | token output TB |
@@ -40,7 +40,7 @@ Phiên bản LLM mới được thử theo hai bước, không thay thẳng bả
 **A/B offline** chạy trên vLLM 0.9.2 ở laptop GPU. Một vLLM phục vụ cùng lúc Qwen2.5-1.5B gốc và hai
 adapter LoRA: `qwen-booking-v1` (fine-tune với 400 hội thoại tính K + 29 câu chính sách và PII, 2 epoch) và
 `qwen-booking-v1b` (60 hội thoại K, 4 epoch). Cả ba trả lời cùng 6 câu hỏi, temperature 0; đáp án K đối chiếu với
-`overbooking.limit`, chính sách đối chiếu với `policies/*.md`.
+`overbooking.limit`, chính sách đối chiếu với `agents/policies/*.md`.
 
 | Nhóm câu hỏi | base | v1 | v1b |
 |---|---|---|---|
@@ -53,7 +53,7 @@ phần từ chối PII: model 1,5B học khuôn câu trả lời chứ không h�
 `propose_overbooking`, chính sách lấy qua RAG (`search_policy`), PII chặn ở lớp ngoài (`llm_metrics.py`); fine-tune chỉ
 nên dùng để dạy cách gọi tool và giọng trả lời.
 
-**A/B online** qua `agentgateway` trên GKE: route `/v1` ([`gateway/agentgateway.yaml`](../../edai2/gateway/agentgateway.yaml)) chia tỉ lệ **90/10** giữa `qwen-3b` và adapter LoRA `qwen-booking-v2` trên cùng một vLLM; đổi tỉ lệ hay rút bản mới chỉ cần sửa gateway, còn token và latency p50 được so sánh trực tiếp trên dashboard `agent-ab`.
+**A/B online** qua `agentgateway` trên GKE: route `/v1` ([`agents/gateway/agentgateway.yaml`](../../agents/gateway/agentgateway.yaml)) chia tỉ lệ **90/10** giữa `qwen-3b` và adapter LoRA `qwen-booking-v2` trên cùng một vLLM; đổi tỉ lệ hay rút bản mới chỉ cần sửa gateway, còn token và latency p50 được so sánh trực tiếp trên dashboard `agent-ab`.
 
 Trong 1 giờ đầu sau khi bật scrape, route `/v1` có 29 request thành công: 27 tới `qwen-3b` và 2 tới
 `qwen-booking-v2` (khoảng 93/7, sát trọng số 90/10). Tính cả route `/llm-v2` của policy-agent-v2, `qwen-booking-v2`

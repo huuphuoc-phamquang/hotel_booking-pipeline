@@ -5,7 +5,7 @@ Agent thứ hai dùng tool ML (`predict_cancellation`: Feast online + KServe) v�
 <a id="edai-2-22"></a>
 ## policy-agent (Feast + KServe + RAG + HITL)
 
-`policy-agent` ([`agents/agents-gke.yaml`](../../edai2/agents/agents-gke.yaml)) được triển khai trên cluster GKE với 4 tool đi qua `agentgateway` (`RemoteMCPServer` `booking-tools-policy`, token role `policy-agent`), chạy 2 replica, autoscale 2–4 bằng KEDA và đã đăng ký lên `agentregistry`.
+`policy-agent` ([`agents/agents-gke.yaml`](../../agents/agents-gke.yaml)) được triển khai trên cluster GKE với 4 tool đi qua `agentgateway` (`RemoteMCPServer` `booking-tools-policy`, token role `policy-agent`), chạy 2 replica, autoscale 2–4 bằng KEDA và đã đăng ký lên `agentregistry`.
 
 Kết quả kiểm thử qua A2A và kagent UI:
 - `predict_cancellation(90000919211)`: đọc feature từ Feast online + KServe, trả về xác suất huỷ `13,14%` (`model_version: 1`).
@@ -26,7 +26,7 @@ Kết quả kiểm thử qua A2A và kagent UI:
 
 *Chú thích: Giao diện web `agentregistry` hiển thị đủ catalog 4 Agent (`coordinator-agent`, `data-agent`, `policy-agent`, `policy-agent-v2`) kèm tag commit git.*
 
-Cả `policy-agent` và `policy-agent-v2` đều chạy trong sandbox gVisor với **kagent 1.0.1 + Agent Substrate** ([`agent-substrate-v1.yaml`](../../edai2/k8s/agent-substrate-v1.yaml)), đạt `Ready=True` và `EgressPoliciesApplied=True` trên cùng `WorkerPool/agents-warm`.
+Cả `policy-agent` và `policy-agent-v2` đều chạy trong sandbox gVisor với **kagent 1.0.1 + Agent Substrate** ([`agent-substrate-v1.yaml`](../../infra/k8s/agent-substrate-v1.yaml)), đạt `Ready=True` và `EgressPoliciesApplied=True` trên cùng `WorkerPool/agents-warm`.
 
 ![policy-agent chạy trong sandbox gVisor và EgressPolicy](../images/edai-2/substrate-sandbox.jpg)
 

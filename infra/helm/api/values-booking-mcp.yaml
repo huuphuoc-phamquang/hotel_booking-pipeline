@@ -1,0 +1,13 @@
+image: { repository: REGISTRY/agents/booking-mcp }
+module: server
+feastRepo: true
+autoscaled: true                     # KEDA ScaledObject booking-mcp (infra/k8s/keda.yaml) giữ 2–4 replica
+vault: { role: booking-mcp, path: secret/data/agents/booking-mcp }   # WAREHOUSE_DSN, FEAST_PG_*, OTEL_EXPORTER_OTLP_ENDPOINT
+env:
+  FEAST_REPO: /feature_repo
+  KSERVE_URL: http://cancel-risk-predictor.ml.svc.cluster.local/v1/models/cancel-risk:predict
+  KSERVE_BULK_URL: http://cancel-risk-bulk-predictor.ml.svc.cluster.local/v1/models/cancel-risk:predict
+  HF_HOME: /tmp/hf                   # user app không có home: cache bge-m3 của sentence-transformers ghi vào /tmp
+resources:                           # bge-m3 (~2,2GB) nạp lazy khi gọi search_policy; request 1Gi để RollingUpdate đủ chỗ trên 2 node
+  requests: { cpu: 250m, memory: 1Gi }
+  limits: { cpu: "2", memory: 4Gi }

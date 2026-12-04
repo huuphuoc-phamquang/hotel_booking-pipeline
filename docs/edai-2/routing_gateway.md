@@ -5,7 +5,7 @@ Các dịch vụ nội bộ được đưa ra ngoài qua NGINX Ingress với bas
 <a id="edai-2-37"></a>
 ## Ingress cho Grafana (Metrics)
 
-NGINX Ingress Controller 4.15.1 (LoadBalancer `34.87.100.157`, giới hạn IP qua `loadBalancerSourceRanges`) và Ingress `observability` trong `k8s/ingress.yaml` đưa `kube-prometheus-stack-grafana:80` qua host `grafana.booking.local` (chỉ truy cập qua ingress, không mở port trực tiếp). Kiểm tra `curl -H "Host: grafana.booking.local" http://34.87.100.157/` trả `302` tới trang đăng nhập.
+NGINX Ingress Controller 4.15.1 (LoadBalancer `34.87.100.157`, giới hạn IP qua `loadBalancerSourceRanges`) và Ingress `observability` trong `infra/k8s/ingress.yaml` đưa `kube-prometheus-stack-grafana:80` qua host `grafana.booking.local` (chỉ truy cập qua ingress, không mở port trực tiếp). Kiểm tra `curl -H "Host: grafana.booking.local" http://34.87.100.157/` trả `302` tới trang đăng nhập.
 
 ![Grafana qua ingress](../images/edai-2/ingress-grafana.png)
 
@@ -32,7 +32,7 @@ Host `jaeger.booking.local` trên Ingress `observability` trỏ vào service `ja
 <a id="edai-2-40"></a>
 ## Giao diện kiểm thử Agent (Agent Workbench & kagent UI)
 
-Agent Workbench ([`ui/index.html`](../../edai2/ui/index.html), [`k8s/agent-workbench.yaml`](../../edai2/k8s/agent-workbench.yaml)) là giao diện web tĩnh chạy trên nginx trong namespace `kagent`, mở qua NGINX Ingress tại `workbench.34.124.198.171.nip.io` (cùng lớp xác thực với kagent UI gốc tại `agents.34.124.198.171.nip.io`).
+Agent Workbench ([`ui/index.html`](../../serving/ui/index.html), [`infra/k8s/agent-workbench.yaml`](../../infra/k8s/agent-workbench.yaml)) là giao diện web tĩnh chạy trên nginx trong namespace `kagent`, mở qua NGINX Ingress tại `workbench.34.124.198.171.nip.io` (cùng lớp xác thực với kagent UI gốc tại `agents.34.124.198.171.nip.io`).
 
 Giao diện không gọi trực tiếp LLM hay MCP mà proxy `/api/` sang kagent controller theo giao thức A2A, hiển thị đầy đủ câu trả lời, lịch sử gọi tool/agent con (Arguments & Results), lượng token và thời gian phản hồi.
 
@@ -59,7 +59,7 @@ Thử trên GKE:
 <a id="edai-2-41"></a>
 ## Giao diện Agent Registry qua Ingress
 
-UI của `agentregistry` được đưa ra ngoài qua NGINX Ingress ([`k8s/ingress.yaml`](../../edai2/k8s/ingress.yaml), host `registry.34.124.198.171.nip.io`), áp dụng Basic Auth và rate limit `10 req/s` tương tự UI kiểm thử agent. Kiểm tra thực tế: không đăng nhập trả `401`, đăng nhập trả `200`, API `/v0/agents` trả đủ 4 agent.
+UI của `agentregistry` được đưa ra ngoài qua NGINX Ingress ([`infra/k8s/ingress.yaml`](../../infra/k8s/ingress.yaml), host `registry.34.124.198.171.nip.io`), áp dụng Basic Auth và rate limit `10 req/s` tương tự UI kiểm thử agent. Kiểm tra thực tế: không đăng nhập trả `401`, đăng nhập trả `200`, API `/v0/agents` trả đủ 4 agent.
 
 ![UI agentregistry qua ingress](../images/edai-2/registry-agents.png)
 
@@ -69,7 +69,7 @@ UI của `agentregistry` được đưa ra ngoài qua NGINX Ingress ([`k8s/ingre
 <a id="edai-2-42"></a>
 ## Xác thực Basic Auth và Rate Limit cho UI
 
-Ingress của `agent-workbench` ([`k8s/agent-workbench.yaml`](../../edai2/k8s/agent-workbench.yaml)) và `kagent-ui` ([`k8s/ingress.yaml`](../../edai2/k8s/ingress.yaml)) đều bật Basic Auth (mật khẩu lưu ngoài repo) và rate limit `10 req/s` (vượt ngưỡng trả `503`).
+Ingress của `agent-workbench` ([`infra/k8s/agent-workbench.yaml`](../../infra/k8s/agent-workbench.yaml)) và `kagent-ui` ([`infra/k8s/ingress.yaml`](../../infra/k8s/ingress.yaml)) đều bật Basic Auth (mật khẩu lưu ngoài repo) và rate limit `10 req/s` (vượt ngưỡng trả `503`).
 
 Tab *Auth & Rate limit* của Agent Workbench gửi request thật qua ingress, kết quả:
 
@@ -85,7 +85,7 @@ Tab *Auth & Rate limit* của Agent Workbench gửi request thật qua ingress, 
 <a id="edai-2-43"></a>
 ## Domain & HTTPS cho Web API (agentgateway)
 
-[`cert-issuer.yaml`](../../edai2/k8s/cert-issuer.yaml) cấu hình `ClusterIssuer` `letsencrypt-prod` (ACME HTTP-01 qua `nginx`), kết hợp Ingress `feature-api` trong [`ingress.yaml`](../../edai2/k8s/ingress.yaml) gắn domain `api.34-124-198-171.sslip.io` trỏ về `agentgateway:3000` (cổng `/mcp` và `/v1`) với secret TLS `api-booking-tls`.
+[`cert-issuer.yaml`](../../infra/k8s/cert-issuer.yaml) cấu hình `ClusterIssuer` `letsencrypt-prod` (ACME HTTP-01 qua `nginx`), kết hợp Ingress `feature-api` trong [`ingress.yaml`](../../infra/k8s/ingress.yaml) gắn domain `api.34-124-198-171.sslip.io` trỏ về `agentgateway:3000` (cổng `/mcp` và `/v1`) với secret TLS `api-booking-tls`.
 
 Trên GKE, `cert-manager` cấp thành công chứng chỉ **Let's Encrypt (`YR2`)** cho `api.34-124-198-171.sslip.io` (`certificate/api-booking-tls` `READY = True`, hiệu lực `2026-11-21` → `2027-02-19`). Kiểm tra trực tiếp bằng Python `ssl` và `curl.exe -sI https://api.34-124-198-171.sslip.io/mcp` (không dùng `-k`): TLS bắt tay thành công với chuỗi tin cậy hợp lệ và `agentgateway` trả `401 Unauthorized` (`no bearer token found`), chứng tỏ luồng HTTPS đã thông suốt tới gateway.
 

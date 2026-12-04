@@ -9,8 +9,8 @@ __pycache__/
 .terraform/
 *.tfstate*
 tfplan
-# sinh bằng python edai2/ml/training_pipeline.py (CI compile lại)
-edai2/ml/training_pipeline.yaml
+# sinh bằng python ml/training/training_pipeline.py (CI compile lại)
+ml/training/training_pipeline.yaml
 # model tải về lúc build image KServe (ci/fetch_model.py)
-edai2/serving/model/
-edai1/docker/.env
+serving/kserve/model/
+infra/docker/.env

@@ -2,7 +2,7 @@
 
 Model `cancel-risk` dự báo xác suất huỷ (cancellation probability) của từng booking. Xác suất được cộng dồn theo
 khách sạn × đêm nhận phòng để đề xuất số phòng bán vượt K (overbooking limit). Revenue manager duyệt đề xuất trước khi
-áp dụng (human-in-the-loop). `edai1/` là data platform, `edai2/` là nền tảng ML và agent.
+áp dụng (human-in-the-loop).
 
 ## Mục lục
 
@@ -35,40 +35,24 @@ Nguồn sơ đồ: `docs/architecture/booking-overbooking.drawio`.
 
 ```
 .
-├── docs/             tài liệu theo từng dòng rubric
-├── edai1/            data platform
-│   ├── generator/    sinh dữ liệu landing (~108GB/năm) và replay event lên Kafka
-│   ├── spark_jobs/   landing → Bronze → Silver (Iceberg) → staging Gold
-│   ├── flink_jobs/   window, event trễ, khử trùng, DLQ
-│   ├── dags/         DP1, DP2, DP3
-│   ├── sql/
-│   ├── schema/
-│   ├── storage/
-│   ├── governance/
-│   ├── docker/
-│   ├── k8s/
-│   └── tests/
-├── edai2/            ML + agent platform
-│   ├── ml/           training pipeline (KFP, MLflow)
-│   ├── drift_api/    phát hiện drift theo thời gian thực
-│   ├── mcp_server/   MCP tool cho agent, tính số phòng bán vượt K
-│   ├── dags/         materialize, score_bookings, drift_monitor, RAG
-│   ├── serving/      KServe InferenceService
-│   ├── feature_repo/
-│   ├── llm_platform/
-│   ├── agents/
-│   ├── gateway/
-│   ├── observability/
-│   ├── policies/
-│   ├── helm/
-│   ├── k8s/
-│   ├── iac/
-│   ├── ci/
-│   ├── docker/
-│   └── tests/
+├── ingestion/        generator: sinh dữ liệu landing (~108GB/năm), replay event lên Kafka
+├── processing/
+│   ├── spark/        landing → Bronze → Silver (Iceberg) → staging Gold
+│   └── flink/        window, event trễ, khử trùng, DLQ
+├── orchestration/
+│   └── dags/         DP1–DP3, materialize, score_bookings, drift_monitor, RAG
+├── warehouse/        schema Gold, SQL DP2/DP3, bảng Iceberg
+├── governance/       data contract, Great Expectations, lineage DataHub
+├── ml/               feature_repo (Feast), training (KFP, MLflow), drift_api
+├── serving/          KServe, mcp_server (tính K), UI
+├── agents/           kagent, agentgateway, policies
+├── llm/              fine-tune LoRA, benchmark
+├── observability/    dashboard, Prometheus, EFK, Jaeger
+├── infra/            docker, k8s, helm, terraform, ansible
+├── ci/               Jenkinsfile
+├── tests/            theo đúng thư mục nguồn
 ├── notebooks/        notebook cancel-risk
-├── ci/
-└── tests/
+└── docs/             tài liệu theo từng dòng rubric
 ```
 
 ## Luồng dữ liệu theo ngày (Airflow)
