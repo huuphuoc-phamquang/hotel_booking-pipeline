@@ -31,7 +31,7 @@ Khi truy vấn thử câu hỏi *"Khách huỷ phòng trước bao nhiêu ngày 
 
 ![RAG pipeline chạy thử trong pod trên GKE](../images/edai-2/rag-pipeline-run.png)
 
-*Chú thích: Kết quả chạy thử truy vấn RAG trong pod trên GKE với câu hỏi về chính sách huỷ phòng: hệ thống tìm đúng chunk `policies/cancellation.md#0` với khoảng cách cosine `0,234`.*
+*Chú thích: Gọi tool `search_policy` của booking-mcp qua MCP trên GKE với câu hỏi về chính sách huỷ phòng: hệ thống tìm đúng chunk `policies/cancellation.md#0` với khoảng cách cosine `0,234`.*
 
 <a id="edai-2-10"></a>
 ## Data Governance cho RAG pipeline
