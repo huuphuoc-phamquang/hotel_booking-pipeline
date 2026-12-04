@@ -36,22 +36,14 @@ Chạy riêng `pytest tests/serving/test_overbooking.py -v`: 19/19 test đạt, 
 Jenkins chạy mutmut chỉ trên các file thay đổi; `ci/check_mutation_score.py` chặn build khi score dưới
 80%.
 
-Mutmut chạy cục bộ trong container `python:3.12-slim` với `requirements-dev.txt`, chỉ mutate
-`serving/mcp_server/overbooking.py` (file có logic thay đổi gần nhất); đây là lần chạy cục bộ. Trong 46 mutant,
-test giết 40 và để sống 6, **mutation score đạt 87,0%** (ngưỡng 80%). Cả 6 mutant sống sót không làm đổi hành vi của `limit`:
+Trên Jenkins Build #26, stage `Test` chỉ mutate file thay đổi từ build thành công gần nhất (`serving/mcp_server/overbooking.py`):
+41/47 mutant bị diệt, 6 sống, mutation score 87,2%, qua ngưỡng 80%. Cả 6 mutant sống sót không làm đổi hành vi của `limit`:
 
 - 2 mutant chỉ đổi chuỗi thông báo của `ValueError`.
-- 2 mutant đổi epsilon `1e-12` thành `-1e-12` hoặc `2e-12`; mức chênh này quá nhỏ để làm đổi K.
+- 2 mutant đổi `EPS = 1e-12` thành `2e-12` hoặc `+ EPS` thành `- EPS`; mức chênh này quá nhỏ để làm đổi K.
 - Mutant `len(probs) + 2` lấy thêm phần tử cuối của `below` (bằng 1). Hai chi phí đều dương nên `ratio` < 1, phần tử này
   không thoả điều kiện và kết quả giữ nguyên.
 - Mutant thay `<=` bằng `<` chỉ khác khi `P(N < k)` bằng đúng `ratio + 1e-12`; bộ test không có trường hợp nào như vậy.
-
-![mutmut trên overbooking.py: score 87,0%](../images/edai-2/mutmut-overbooking.png)
-
-*Chú thích: Kết quả chạy `mutmut` cục bộ trên `serving/mcp_server/overbooking.py`: trong `46` mutant (lỗi giả) được sinh ra, bộ test giết `40` và chỉ để sống `6` — đạt **mutation score 87,0%** (vượt ngưỡng 80%).*
-
-Trên Jenkins Build #26, stage `Test` chỉ mutate file thay đổi từ build thành công gần nhất (`serving/mcp_server/overbooking.py`):
-41/47 mutant bị diệt, 6 sống, mutation score 87,2%, qua ngưỡng 80%.
 
 ![Jenkins: mutmut chỉ chạy trên file thay đổi](../images/edai-2/jenkins-mutmut-start.png)
 
