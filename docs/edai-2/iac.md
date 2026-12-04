@@ -29,23 +29,21 @@ Artifact Registry).
 Playbook `infra/ansible/site.yml` (role `common`, `docker`, `vault`, `jenkins`) chạy lên VM `cicd-vm`
 (e2-medium spot, Ubuntu 22.04, subnet `booking-gke`; firewall `booking-cicd-allow` chỉ mở cổng 22, 8080, 8200 cho IP
 của nhóm). Ansible chạy trong container `python:3.11-slim` trên laptop (ansible-core 2.18, collection `community.docker`,
-`community.general` theo `requirements.yml`), SSH bằng key riêng nằm ngoài repo.
-
-| Lần chạy | ok | changed | failed |
-|---|---|---|---|
-| 1 (VM mới) | 13 | 11 | 0 |
-| 2 | 12 | 0 | 0 |
+`community.general` 11.x, bản cuối hỗ trợ ansible-core 2.18), SSH bằng key riêng nằm ngoài repo. Để chụp lần chạy đầu,
+playbook chạy 2 lần liên tiếp trên một VM mới tạo cùng cấu hình (`ansible-test`, inventory vẫn đặt tên host `cicd-vm`).
 
 Lần 1 cài gói cơ bản, bật firewall `ufw`, cài Docker, chạy container Vault (`hashicorp/vault:1.20`, storage file) và
 Jenkins (`jenkins/jenkins:lts-jdk21`). Lần 2 không còn thay đổi nào (`changed=0`), chứng minh playbook có tính idempotent và dịch vụ Jenkins/Vault trên VM sẵn sàng hoạt động.
 
-![Ansible lần 1: changed=11](../images/edai-2/ansible-run1.png)
+![Ansible lần 1 trên VM mới](../images/edai-2/ansible-run1.png)
 
-*Chú thích: Kết quả chạy Ansible Playbook lần đầu trên VM mới (`cicd-vm`): `ok=13, changed=11, failed=0` — cài xong firewall `ufw`, Docker, Vault và Jenkins.*
+![Ansible lần 1: handler và PLAY RECAP](../images/edai-2/ansible-run1-recap.png)
+
+*Chú thích: Lần chạy đầu trên VM mới: `ok=20, changed=16, failed=0`, gồm 3 handler khởi động lại Docker, cài plugin và khởi động lại Jenkins.*
 
 ![Ansible lần 2: changed=0](../images/edai-2/ansible-run2.png)
 
-*Chú thích: Kết quả chạy lại Ansible Playbook lần thứ hai: `ok=12, changed=0, failed=0`, chứng minh playbook có tính idempotent.*
+*Chú thích: Chạy lại playbook lần thứ hai: `ok=17, changed=0, failed=0`, chứng minh playbook có tính idempotent.*
 
 ![Jenkins trên VM](../images/edai-2/jenkins-vm.png)
 
