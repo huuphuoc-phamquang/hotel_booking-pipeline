@@ -1,7 +1,7 @@
 # Image Spark cho DP1/DP2 và bài skew (Airflow SparkSubmitOperator, master k8s://). Build từ gốc repo:
 #   docker build -f infra/docker/spark.Dockerfile -t REGISTRY/data/spark-booking:TAG .
-# Catalog Iceberg `lake` = JDBC catalog trên PostgreSQL (không thêm Hive Metastore), warehouse s3a://lake/ trên MinIO;
-# cấu hình ở extra của Connection spark_default (spark.sql.catalog.lake.*), khoá MinIO/Postgres từ Secret.
+# Catalog Iceberg `lake` = REST catalog Lakekeeper (REST client có sẵn trong iceberg-spark-runtime), dữ liệu trên MinIO
+# qua s3a; cấu hình ở orchestration/dags/spark_conf.py, khoá MinIO/Postgres từ Connection. JDBC vẫn dùng cho Gold.
 FROM apache/spark:3.5.6-scala2.12-java17-python3-ubuntu
 USER root
 # curl -f + sha1 của Maven: ADD <url> từng để lại jar 0 byte mà build vẫn qua (lỗi chỉ lộ khi job chạy)

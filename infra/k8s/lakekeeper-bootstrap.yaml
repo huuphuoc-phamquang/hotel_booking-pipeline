@@ -1,0 +1,36 @@
+# Bootstrap Lakekeeper và tạo warehouse `lake` trên bucket MinIO `lake` (chạy 1 lần sau helm install, chạy lại không
+# hỏng: bootstrap/warehouse đã có thì API trả 4xx và bước đó được bỏ qua).
+# Không STS, không remote signing: Spark (s3a) và pyiceberg dùng khoá MinIO của chính chúng;
+# allow-alternative-protocols để Spark ghi đường dẫn s3a://.
+#   kubectl apply -f infra/k8s/lakekeeper-bootstrap.yaml && kubectl -n data logs -f job/lakekeeper-bootstrap
+apiVersion: batch/v1
+kind: Job
+metadata: { name: lakekeeper-bootstrap, namespace: data }
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: bootstrap
+          image: curlimages/curl:8.11.1
+          env:
+            - { name: MINIO_ACCESS_KEY, valueFrom: { secretKeyRef: { name: data-secrets, key: MINIO_ACCESS_KEY } } }
+            - { name: MINIO_SECRET_KEY, valueFrom: { secretKeyRef: { name: data-secrets, key: MINIO_SECRET_KEY } } }
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              U=http://lakekeeper.data.svc.cluster.local:8181
+              until curl -sf $U/health > /dev/null; do sleep 2; done
+              curl -s -w " bootstrap %{http_code}\n" -X POST $U/management/v1/bootstrap \
+                -H 'Content-Type: application/json' -d '{"accept-terms-of-use": true}'
+              curl -s -w " warehouse %{http_code}\n" -X POST $U/management/v1/warehouse -H 'Content-Type: application/json' -d '{
+                "warehouse-name": "lake",
+                "storage-profile": {"type": "s3", "bucket": "lake", "region": "us-east-1",
+                  "endpoint": "http://minio.data.svc.cluster.local:9000", "path-style-access": true, "flavor": "s3-compat",
+                  "sts-enabled": false, "remote-signing-enabled": false, "allow-alternative-protocols": true},
+                "storage-credential": {"type": "s3", "credential-type": "access-key",
+                  "aws-access-key-id": "'"$MINIO_ACCESS_KEY"'", "aws-secret-access-key": "'"$MINIO_SECRET_KEY"'"}}'
+              curl -sf "$U/catalog/v1/config?warehouse=lake"

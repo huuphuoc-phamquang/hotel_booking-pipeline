@@ -52,9 +52,14 @@ migrate data data-secrets platform/data
 migrate kubeflow ml-warehouse ml/warehouse
 migrate auth keycloak-clients auth/keycloak-clients
 migrate gateway vllm-key gateway/llm-key
-role vso-data data platform/data
+# Lakekeeper (infra/k8s/lakekeeper-values.yaml): sinh 1 lần, đổi ENCRYPTION_KEY là mất các credential catalog đã lưu
+v kv get secret/platform/lakekeeper > /dev/null 2>&1 || v kv put secret/platform/lakekeeper \
+  POSTGRES_DB=lakekeeper USERDB_USER=lakekeeper ENCRYPTION_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')" \
+  POSTGRES_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(16))')" \
+  USERDB_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(16))')" > /dev/null
+role vso-data data 'platform/*'
 role vso-kubeflow kubeflow ml/warehouse
 role vso-ml ml ml/warehouse
 role vso-auth auth auth/keycloak-clients
 role vso-gateway gateway gateway/llm-key
-echo "Vault sẵn sàng: secret/agents/booking-mcp + 4 path cho VSO (platform/data, ml/warehouse, auth/keycloak-clients, gateway/llm-key)"
+echo "Vault sẵn sàng: secret/agents/booking-mcp + 5 path cho VSO (platform/data, platform/lakekeeper, ml/warehouse, auth/keycloak-clients, gateway/llm-key)"

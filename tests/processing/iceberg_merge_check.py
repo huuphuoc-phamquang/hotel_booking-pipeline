@@ -1,7 +1,7 @@
 """Chạy trong image Spark của dự án (infra/docker/spark.Dockerfile, có Iceberg): dựng Silver bằng đúng 2 câu MERGE của
 silver_bookings.run_incremental theo từng ngày, so với dựng lại cả bảng từ Bronze. Gọi từ tests/processing/test_silver_bookings.py:
   spark-submit tests/processing/iceberg_merge_check.py <bronze> <warehouse>
-Catalog `lake` kiểu hadoop trên đĩa cục bộ (thay JDBC catalog + MinIO của cluster); DDL lấy nguyên từ warehouse/storage/optimize.sql.
+Catalog `lake` kiểu hadoop trên đĩa cục bộ (thay REST catalog Lakekeeper + MinIO của cluster); DDL lấy nguyên từ warehouse/storage/optimize.sql.
 """
 import os
 import re
