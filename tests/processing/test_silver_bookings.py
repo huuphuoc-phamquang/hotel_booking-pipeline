@@ -150,6 +150,6 @@ def test_incremental_merge_on_iceberg(bronze):
         pytest.skip("cần Docker + image booking-spark:local")
     _, root, _, _ = bronze
     r = subprocess.run(["docker", "run", "--rm", "-v", f"{Path.cwd()}:/work:ro", "-v", f"{root}:/bronze:ro",
-                        "booking-spark:local", "/opt/spark/bin/spark-submit", "/work/tests/iceberg_merge_check.py",
+                        "booking-spark:local", "/opt/spark/bin/spark-submit", "/work/tests/processing/iceberg_merge_check.py",
                         "/bronze", "/tmp/wh"], capture_output=True, text=True, timeout=1200)
     assert r.returncode == 0 and "RESULT" in r.stdout, (r.stdout + r.stderr)[-3000:]
