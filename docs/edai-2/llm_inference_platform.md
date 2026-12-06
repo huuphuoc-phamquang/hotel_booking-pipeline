@@ -1,21 +1,32 @@
 # LLM inference platform
 
-Nền tảng LLM chạy vLLM trên Kubernetes có GPU, kèm model tự fine-tune, `agentgateway` và kết quả benchmark.
+Nền tảng LLM chạy llm-d (router chọn pod vLLM theo prefix cache) trên Kubernetes có GPU, kèm model tự fine-tune, `agentgateway` và kết quả benchmark.
 
 <a id="edai-2-3"></a>
-## Triển khai LLM inference platform (vLLM trên Kubernetes GPU Cluster)
+## Triển khai LLM inference platform (llm-d trên Kubernetes GPU Cluster)
 
 Nền tảng phục vụ mô hình LLM được triển khai trên Kubernetes cluster (K3s) tích hợp GPU vật lý **NVIDIA GeForce RTX 3060 12 GB**. Hệ thống cấu hình NVIDIA Container Toolkit (`nvidia-ctk`), Container Device Interface (CDI) và Kubernetes `RuntimeClass/nvidia` cùng NVIDIA Device Plugin (`nvdp`) để cấp phát trực tiếp GPU tài nguyên (`nvidia.com/gpu: 1`) cho các Pod tính toán.
 
-Trong namespace `llm`, `Deployment/vllm-booking` (cấu hình chi tiết tại [`llm/llm-inference.yaml`](../../llm/llm-inference.yaml)) chạy `vLLM v0.9.2` phục vụ `Qwen2.5-1.5B-Instruct` (`qwen-booking`) kèm adapter LoRA `qwen-booking-v1` và bật prefix caching.
+Trong namespace `llm` chạy 2 thành phần của llm-d ([`llm/llm-d/`](../../llm/llm-d/)):
 
-Pod chiếm 10.326 MiB / 12.288 MiB VRAM cho trọng số và KV Cache; endpoint `/v1/chat/completions` trả về `HTTP 200` (~78 token/giây) và phục vụ trực tiếp cho **Agent Workbench** qua `agentgateway` (8,9 giây, `completed`, 934/132 tokens).
+- Model server `Deployment/llmd-vllm`: vLLM v0.9.2 phục vụ `Qwen2.5-1.5B-Instruct` (tên `qwen-base`, giữ thêm tên cũ
+  `qwen-booking` cho `agentgateway`) kèm 2 adapter LoRA `qwen-booking-v1`, `qwen-booking-v1b`, bật prefix caching;
+  chiếm 10.349 / 12.288 MiB VRAM.
+- Router `llm-d` (chart `llm-d-router-standalone`): EPP chọn pod trong `InferencePool` theo prefix cache và lượng việc
+  đang xử lý; Envoy sidecar nhận request OpenAI ở cổng 8081. `agentgateway` trên GKE gọi router qua tunnel Cloudflare
+  (NodePort 30800).
 
-![Pod vllm-booking Ready trên K3s GPU node (ALLOCATABLE_GPU=1)](../images/edai-2/vllm-pod-ready.png)
+![llm-d trên K3s RTX 3060](../images/edai-2/llmd-pods.png)
+
+*Chú thích: `InferencePool llm-d`, router `llm-d-epp` (envoy-proxy + epp) và model server `llmd-vllm` đều Ready; `vllm-booking` cũ đã scale về 0.*
+
+![Chat completion qua llm-d](../images/edai-2/llmd-chat-completion.png)
+
+*Chú thích: `/v1/models` qua router trả cả model gốc và 2 adapter; `qwen-base` và `qwen-booking-v1` đều trả `HTTP 200`.*
 
 ![Agent Workbench gọi inference trực tiếp qua agentgateway tới vLLM trên RTX 3060](../images/edai-2/vllm-workbench-rtx3060.jpg)
 
-*Chú thích: Agent Workbench gọi thành công tới `vllm-booking` trên RTX 3060 thông qua `agentgateway`: trạng thái `completed` trong `8,9 giây` (`934/132` tokens).*
+*Chú thích: Agent Workbench gọi thành công tới `vllm-booking` trên RTX 3060 thông qua `agentgateway` (chụp khi còn chạy `vllm-booking`, trước khi chuyển sang llm-d): trạng thái `completed` trong `8,9 giây` (`934/132` tokens).*
 
 <a id="edai-2-4"></a>
 ## Fine-tune custom LLM model (LoRA SFT)
@@ -79,3 +90,15 @@ Khi triển khai trên cụm Kubernetes với GPU RTX 3060 12 GB (cấu hình vL
 *Chú thích: Số đọc từ các file `llm/bench/rtx3060-prefix-c*.json` do `vllm bench serve` ghi ra (prefix caching bật, concurrency `1, 4, 16, 64`, không request nào lỗi).*
 
 Ở mức tải cao (concurrency 64), throughput đạt mốc **10,27 req/s** và **1.276,7 token/giây** (vượt trội hơn 8% so với bản 8GB do băng thông bộ nhớ 192-bit và dung lượng KV cache rộng hơn), thời gian sinh mỗi token (TPOT) ở các mức tải nhẹ chỉ từ 12,7 – 13,7 ms. Toàn bộ file JSON kết quả benchmark được lưu tại [`llm/bench/rtx3060-prefix-c*.json`](../../llm/bench/).
+
+### 3. Qua router llm-d (RTX 3060)
+
+Cùng workload, đi qua router llm-d với 1 pod vLLM. P99 TTFT giảm nhẹ ở concurrency 16 (970 → 940 ms) và 64
+(4.009 → 3.620 ms). Throughput lại thấp hơn ở mọi mức (concurrency 64: 10,27 → 9,42 req/s), TPOT tăng (concurrency 1:
+12,7 → 22,8 ms), do request đi thêm qua Envoy và EPP mà chỉ có 1 pod nên EPP chưa có gì để chọn. Ngoài ra pod mới nạp
+thêm adapter v1b và bật tool parser. Lợi ích định tuyến theo prefix cache của llm-d chỉ có khi có từ 2 pod vLLM trở lên;
+RTX 3060 12 GB chỉ chạy được 1 pod.
+
+![vllm bench serve qua llm-d](../images/edai-2/llmd-bench.png)
+
+*Chú thích: `vllm bench serve` qua `llm-d-epp:8081`, concurrency 1/4/16/64, không request nào lỗi; JSON kết quả ở [`llm/bench/llmd-c*.json`](../../llm/bench/).*
