@@ -1,0 +1,44 @@
+# Model server cho llm-d trên K3s RTX 3060 (namespace llm): vLLM 0.9.2 phục vụ Qwen2.5-1.5B-Instruct (tên qwen-base)
+# + 2 adapter LoRA qwen-booking-v1 / v1b. Router llm-d (router.values.yaml) chọn pod qua label llm-d.ai/guide.
+# Thay Deployment vllm-booking cũ (llm/llm-inference.yaml): 12 GB VRAM chỉ đủ 1 vLLM, scale vllm-booking về 0 trước.
+#   kubectl apply -f llm/llm-d/vllm.yaml
+# hostPath /ab = C:\Users\Onion\ab trên PC: adapter lora/{v1,v1b} + ab_offline.py (chạy A/B ngay trong pod).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llmd-vllm
+  namespace: llm
+  labels: { app: llmd-vllm }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }              # 1 GPU: pod cũ phải nhả GPU trước khi pod mới lên
+  selector:
+    matchLabels: { app: llmd-vllm, llm-d.ai/guide: booking }
+  template:
+    metadata:
+      labels: { app: llmd-vllm, llm-d.ai/guide: booking }
+    spec:
+      runtimeClassName: nvidia
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.9.2
+          imagePullPolicy: IfNotPresent
+          args: ["--model", "Qwen/Qwen2.5-1.5B-Instruct", "--served-model-name", "qwen-base", "qwen-booking",   # qwen-booking: tên agentgateway đang gọi
+                 "--enable-lora", "--max-lora-rank", "16",
+                 "--lora-modules", "qwen-booking-v1=/ab/lora/v1", "qwen-booking-v1b=/ab/lora/v1b",
+                 "--max-model-len", "4096", "--gpu-memory-utilization", "0.80",
+                 "--enable-prefix-caching", "--enforce-eager",
+                 "--enable-auto-tool-choice", "--tool-call-parser", "hermes"]
+          ports: [{ name: http, containerPort: 8000 }]
+          readinessProbe: { httpGet: { path: /health, port: 8000 }, periodSeconds: 5 }
+          resources:
+            limits: { memory: 10Gi, nvidia.com/gpu: "1" }
+            requests: { cpu: "2", memory: 4Gi }
+          volumeMounts:
+            - { name: ab, mountPath: /ab }
+            - { name: shm, mountPath: /dev/shm }
+            - { name: hf-cache, mountPath: /root/.cache/huggingface }
+      volumes:
+        - { name: ab, hostPath: { path: /mnt/c/Users/Onion/ab } }
+        - { name: shm, emptyDir: { medium: Memory, sizeLimit: 4Gi } }
+        - { name: hf-cache, hostPath: { path: /var/lib/rancher/k3s/storage/hf-cache, type: DirectoryOrCreate } }
