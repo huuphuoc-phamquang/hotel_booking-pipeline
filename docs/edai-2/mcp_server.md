@@ -49,7 +49,7 @@ RemoteMCPServer `booking-tools-data` (route `/mcp` của agentgateway, token rol
 `get_booking_features`. Hỏi về cặp khách 18766768 và khách sạn 8528, agent gọi tool với đúng hai mã rồi trả lời theo
 số liệu online store (1 booking 90 ngày, tỉ lệ huỷ 0%; khách sạn 44 booking 7 ngày, tỉ lệ huỷ 30 ngày 17,24%).
 
-Autoscale dùng **KEDA 2.20.2** ([`infra/k8s/keda.yaml`](../../infra/k8s/keda.yaml)): mỗi agent chạy tối thiểu **2** và tối đa **4 replica**, trigger theo RPS từ Prometheus trên route A2A của `agentgateway`.
+Autoscale dùng **KEDA 2.20.2** ([`infra/k8s/keda.yaml`](../../infra/k8s/keda.yaml)): mỗi agent chạy tối thiểu **2** và tối đa **4 replica**, trigger theo RPS từ Prometheus trên route A2A của `agentgateway`. Tương tự, `booking-mcp` cũng có `ScaledObject` autoscale **2–4 replica** theo lưu lượng HTTP (> 5 req/s, không tính `/metrics`, `/healthz`, `/readyz`) và CPU 60%.
 
 Khi chạy kiểm thử tải [`tests/load/keda_load.sh`](../../tests/load/keda_load.sh) (~10 req/s trong 150 s), `data-agent` tự scale từ `2/2` lên **`4/4 Ready` sau 40 giây**, và tự thu gọn về `2` sau 5 phút hết tải.
 
