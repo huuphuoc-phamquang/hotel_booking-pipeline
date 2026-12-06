@@ -71,6 +71,7 @@ TABLES = {
         G + "feat_customer_booking_stats": "Feature lịch sử 90 ngày của khách (DP3), point-in-time theo event_timestamp.",
         G + "feat_hotel_demand": "Feature nhu cầu 7 và 30 ngày của khách sạn (DP3).",
         G + "feat_hotel_realtime": "Số booking trong 1 giờ gần nhất của khách sạn, Flink ghi.",
+        G + "feat_policy_chunks": "Chunk tài liệu chính sách kèm vector embedding bge-m3 1024 chiều (DAG rag_data_pipeline).",
         G + "booking_risk": "Xác suất huỷ của từng booking kèm phiên bản model đã chấm (DAG score_bookings).",
         G + "hotel_rooms": "Số phòng mở bán theo khách sạn và đêm (DP2 upsert 30 đêm tới mỗi ngày).",
         G + "overbooking_limits": "Số phòng bán vượt K đã được revenue manager duyệt.",
