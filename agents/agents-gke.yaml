@@ -1,5 +1,5 @@
 # Bản đang chạy trên GKE: data-agent, policy-agent (HITL) và coordinator-agent; LLM và MCP đi qua agentgateway với JWT
-# Keycloak (agents/gateway/deploy.sh tạo Secret token), prompt viết inline, chưa có Langfuse. Bản đích ở agents.yaml.
+# Keycloak (agents/gateway/deploy.sh tạo Secret token), prompt viết inline. Bản đích ở agents.yaml.
 # Không đặt deployment.replicas: kagent sẽ ghi đè replica mà KEDA scale (infra/k8s/keda.yaml giữ tối thiểu 2).
 # Áp dụng: kubectl apply -f agents/agents-gke.yaml
 # Mỗi agent 1 RemoteMCPServer mang token riêng: mcpAuthorization của gateway lọc tool theo claim role của token.
