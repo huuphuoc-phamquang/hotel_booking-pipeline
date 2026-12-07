@@ -1,0 +1,10 @@
+# NodePort 30800 -> Envoy của router llm-d (cổng 8081). Tunnel Cloudflare trên PC trỏ http://127.0.0.1:30800 và
+# agentgateway (GKE) gọi qua tunnel đó, nên đổi backend sang llm-d không cần đổi URL tunnel hay deploy lại gateway.
+# Cổng 30800 trước đây thuộc Service vllm-booking: xoá Service đó trước khi apply.
+apiVersion: v1
+kind: Service
+metadata: { name: llm-d-nodeport, namespace: llm }
+spec:
+  type: NodePort
+  selector: { llm-d-router-gateway: llm-d-epp }
+  ports: [{ name: http, port: 8081, targetPort: 8081, nodePort: 30800 }]

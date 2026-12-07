@@ -3,7 +3,7 @@
 Rubric edai-2 › MLflow lưu data + metadata của mỗi run: mỗi lần train ghi đè (overwrite) bảng bằng đúng tập vừa train,
 MLflow log snapshot_id; tái lập đúng tập đã train bằng scan(snapshot_id=...) (= VERSION AS OF của Spark SQL).
 Không dùng upsert: v2 train trên cửa sổ sau drift sẽ giữ lại các dòng của v1 trong snapshot, snapshot không còn bằng
-tập v2 đã train. Snapshot cũ vẫn đọc được tới khi expire_snapshots. Catalog `lake` = Iceberg SQL catalog trên PostgreSQL.
+tập v2 đã train. Snapshot cũ vẫn đọc được tới khi expire_snapshots. Catalog `lake` = Iceberg REST catalog Lakekeeper.
 """
 import pandas as pd
 import pyarrow as pa

@@ -29,14 +29,12 @@ Vì generator biết chính xác mọi event đã sinh, tổng mỗi phút của
 Trên Docker, với mọi phút đã đóng (919 phút), `stream_bookings_1m` cộng `stream_late_bookings` khớp đúng
 số booking do generator sinh; không phút nào lệch.
 
-Trên GKE, bản tối ưu khớp truth tới 0,011% (ngày 01-01) và 0,005% (ngày 01-02), còn baseline thừa đúng số bản gửi trùng.
-Nhờ có truth, phép đối soát chỉ ra đúng lỗi nào nằm ở đâu: phần thừa của baseline bằng `dup`, còn phần lệch nhỏ của bản
-tối ưu khớp với các lần restart.
+Trên GKE, bản tối ưu khớp truth ở ngày 12-31 và 01-01, ngày 01-02 thiếu 1 booking; baseline thừa đúng số bản gửi trùng.
+Nhờ có truth, phép đối soát chỉ ra đúng lỗi nào nằm ở đâu: phần thừa của baseline bằng `dup`.
 
-![Đối soát baseline, bản tối ưu và truth](../images/edai-1/flink-perday-compare.png)
+![Truth theo ngày](../images/edai-1/flink-truth.png)
 
-*Chú thích: Bảng đối soát theo ngày giữa Flink Baseline, Flink Tối ưu và Ground Truth (`stream_truth.py`): Baseline đếm thừa đúng số bản trùng (`+7.547` ngày 01-01), còn bản tối ưu chỉ lệch `0,011%` và `0,005%`.*
+![Đối soát bản tối ưu](../images/edai-1/flink-perday-opt.png)
 
-![Truy vấn tổng hợp stream_bookings_1m + stream_late_bookings trên PostgreSQL](../images/edai-1/flink-perday-postgres.png)
+*Chú thích: Truth từ `stream_truth.py` (trên) và đối soát bản tối ưu (dưới); ảnh baseline ở mục Flink của `processing_jobs.md`.*
 
-*Chú thích: Kết quả truy vấn SQL trên PostgreSQL cộng tổng `stream_bookings_1m` và `stream_late_bookings` theo ngày để đối chiếu trực tiếp với Ground Truth.*

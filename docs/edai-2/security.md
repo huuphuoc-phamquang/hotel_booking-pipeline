@@ -5,7 +5,7 @@ Quản lý secret tập trung bằng HashiCorp Vault.
 <a id="edai-2-54"></a>
 ## Quản lý secret tập trung với HashiCorp Vault
 
-Vault 1.20.1 cài bằng Helm trên GKE kèm Vault Agent Injector (cấu hình tại [`infra/k8s/vault-values.yaml`](../../infra/k8s/vault-values.yaml)). Script [`infra/k8s/vault-setup.sh`](../../infra/k8s/vault-setup.sh) khởi tạo KV v2, bật xác thực Kubernetes và cấp cho `booking-mcp` policy chỉ đọc (`read`) trên đúng đường dẫn secret của nó.
+Vault 1.20.1 cài bằng Helm trên GKE kèm Vault Agent Injector (cấu hình tại [`infra/k8s/vault-values.yaml`](../../infra/k8s/vault-values.yaml)). Script [`infra/k8s/vault-setup.sh`](../../infra/k8s/vault-setup.sh) khởi tạo KV v2, bật xác thực Kubernetes, cấp cho `booking-mcp` policy chỉ đọc (`read`) trên `secret/data/agents/booking-mcp`, và quản lý các secret nền tảng qua Vault Secrets Operator (`platform/data`, `platform/lakekeeper`, `ml/warehouse`, `auth/keycloak-clients`, `gateway/llm-key`).
 
 Toàn bộ secret của `booking-mcp` (DSN warehouse, Feast, OTLP) được chuyển từ Kubernetes Secret sang Vault và bơm tự động vào pod qua Vault Agent Injector. Sau khi xoá Kubernetes Secret cũ (`booking-mcp-env`), pod vẫn `Ready` và **12/12** lời gọi MCP/REST thành công.
 

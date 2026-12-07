@@ -1,0 +1,20 @@
+# Lakekeeper 0.15.1 (chart lakekeeper/lakekeeper 0.15.0): Iceberg REST catalog `lake` thay JDBC catalog trên Postgres
+# warehouse. Catalog có Postgres riêng (subchart), Postgres warehouse chỉ còn Gold + feature store.
+#   helm repo add lakekeeper https://lakekeeper.github.io/lakekeeper-charts/
+#   helm upgrade --install lakekeeper lakekeeper/lakekeeper --version 0.15.0 -n data -f infra/k8s/lakekeeper-values.yaml
+#   kubectl apply -f infra/k8s/lakekeeper-bootstrap.yaml     # bootstrap + tạo warehouse `lake` trên MinIO
+# Mật khẩu Postgres và khoá mã hoá lấy từ Secret lakekeeper-secrets (VSO, Vault secret/platform/lakekeeper).
+# authz allowall, không bật auth: Service chỉ ClusterIP, client là Spark / Kubeflow / DataHub trong cluster.
+helmWait: true            # Job migrate DB là tài nguyên thường, không phải post-install hook (hook + --wait thì kẹt)
+postgresql:
+  settings: { existingSecret: lakekeeper-secrets }        # superuser: POSTGRES_PASSWORD
+  userDatabase:
+    existingSecret: lakekeeper-secrets
+    name: { secretKey: POSTGRES_DB }
+    user: { secretKey: USERDB_USER }
+    password: { secretKey: USERDB_PASSWORD }
+secretBackend:
+  postgres: { encryptionKeySecret: lakekeeper-secrets, encryptionKeySecretKey: ENCRYPTION_KEY }
+catalog:
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }

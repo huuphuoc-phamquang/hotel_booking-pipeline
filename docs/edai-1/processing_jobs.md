@@ -73,22 +73,30 @@ Trên GKE, DAG `dp2_bronze_to_gold` xử lý dữ liệu theo từng ngày. Đ�
 <a id="edai-1-16"></a>
 ## Flink Job (Baseline) · Xử lý dữ liệu streaming
 
-Bản baseline chạy Flink với watermark 0 giây và không khử trùng. Cả bản baseline và bản tối ưu đều chạy trên GKE (6 luồng song song) trên cùng luồng dữ liệu `booking_events` (30 ngày qua Kafka, 6 partition). Trước mỗi lần chạy, 3 bảng kết quả stream được xoá sạch để job đọc lại dữ liệu từ đầu.
+Bản baseline chạy Flink với watermark 0 giây và không khử trùng. Cả bản baseline và bản tối ưu đều chạy trên GKE (6 luồng song song) trên cùng luồng dữ liệu `booking_events` (3 ngày qua Kafka, 6 partition). Trước mỗi lần chạy, 3 bảng kết quả stream được xoá sạch để job đọc lại dữ liệu từ đầu.
 
 Cách đối soát: `got` của một ngày bằng tổng `gold.stream_bookings_1m` cộng số dòng `gold.stream_late_bookings` có
 `event_time` trong ngày. Truth là số booking hợp lệ đã khử trùng, do `generator/stream_truth.py` tính từ event log và
 cắt tại 2026-01-03 01:00.
 
-![Đối soát baseline, bản tối ưu và truth](../images/edai-1/flink-perday-compare.png)
+![Truth theo ngày](../images/edai-1/flink-truth.png)
 
-*Chú thích: Bảng đối soát theo ngày giữa Flink Baseline, Flink Tối ưu và Ground Truth (`stream_truth.py`): Baseline đếm thừa đúng số bản trùng (`+7.547` ngày 01-01), còn bản tối ưu chỉ lệch `0,011%` và `0,005%`.*
+*Chú thích: Truth do `stream_truth.py` tính từ event log: `created` là số booking hợp lệ đã khử trùng, `dup` là số bản gửi trùng.*
+
+![Đối soát baseline](../images/edai-1/flink-perday-baseline.png)
+
+*Chú thích: Baseline: `total_got` bằng đúng `created + dup` của truth ở cả 3 ngày.*
+
+![Đối soát bản tối ưu](../images/edai-1/flink-perday-opt.png)
+
+*Chú thích: Bản tối ưu: `total_got` khớp `created` ngày 12-31 và 01-01, ngày 01-02 thiếu 1 booking.*
 
 Baseline cho thấy hai vấn đề:
 
 - **Đếm thừa.** Ngày 2026-01-01, baseline đếm 384.084 trong khi truth là 376.537. Phần thừa đúng bằng 7.547, tức số
-  bản gửi trùng (double submit cùng `idempotency_key`) mà generator cài vào. Ngày 2026-01-02 thừa 7.852, so với 7.437
+  bản gửi trùng (double submit cùng `idempotency_key`) mà generator cài vào. Ngày 2026-01-02 thừa 7.437, cũng đúng bằng số
   bản trùng.
-- **Coi event lệch thứ tự là trễ.** Do không chờ event đến lệch thứ tự, 8.326 booking của ngày 01-01 (2,2%) bị đẩy ra
+- **Coi event lệch thứ tự là trễ.** Do không chờ event đến lệch thứ tự, 8.130 booking của ngày 01-01 (2,2%) bị đẩy ra
   side output thay vì vào đúng cửa sổ phút.
 
 Các bước tối ưu, mỗi bước xử lý một vấn đề:
@@ -97,8 +105,8 @@ Các bước tối ưu, mỗi bước xử lý một vấn đề:
    watermark chạy theo partition nhanh nhất và event của partition chậm thành trễ giả (đo với parallelism 2: 2.409
    event trễ giả).
 2. **Watermark lệch 10 phút và allowed lateness 5 phút**: số event bị đẩy ra side output ngày 01-01 giảm từ
-   8.326 xuống 1.719.
-3. **Khử trùng theo `idempotency_key`** trước cửa sổ: phần đếm thừa giảm từ 7.547 còn 43 (0,011%).
+   8.130 xuống 1.290.
+3. **Khử trùng theo `idempotency_key`** trước cửa sổ: phần đếm thừa ngày 01-01 giảm từ 7.547 về 0.
 4. **Kiểm data contract trước watermark:** event sai (`event_time` ở tương lai) vào DLQ trước khi kịp đẩy watermark.
 5. **Đếm tăng dần bằng `AggregateFunction`:** state mỗi cửa sổ là một số nguyên thay vì danh sách event.
 6. **Unaligned checkpoint và chặn autoscaler gỡ pod Flink.** Khi đọc dồn backlog, barrier aligned kẹt sau buffer đầy nên
@@ -136,7 +144,7 @@ Nhánh đối soát tumbling 1 phút dùng watermark 10 phút, allowed lateness 
 lần chạy với baseline Flink.
 
 Số event bị đẩy ra side output (`late`) theo ngày nằm ở ảnh đối soát của mục Flink Baseline: ngày 01-01 baseline
-8.326, bản tối ưu 1.719, truth trễ > 15 phút 25.934.
+8.130, bản tối ưu 1.290, truth trễ > 15 phút 25.934.
 
 Watermark 10 phút cộng allowed lateness 5 phút nhận lại các event trễ tới 15 phút. Mốc này dựa trên bảng độ trễ trong
 `data_generator.md`: phần lớn event mobile trễ 5–20 phút (20,09% trễ quá 10 phút, 10,03% trễ quá 15 phút), còn webhook thanh toán trễ
@@ -163,12 +171,10 @@ trễ theo từng nguồn.
 `DedupByEventId` khử trùng theo `idempotency_key`. Hàm giữ một cờ `seen` cho mỗi khoá và đăng ký timer
 xoá cờ khi watermark vượt `event_time` + 5 giờ, nên state không tăng mãi. Data contract chặn event sai trước watermark:
 event thiếu `event_time` vào topic `booking_events_dlq` kèm `reason`. Số liệu lấy từ cùng lần chạy với baseline Flink
-(ảnh đối soát ở mục Flink Baseline): ngày 01-01 có 7.547 bản trùng, baseline thừa +7.547, bản tối ưu +43.
+(ảnh đối soát ở mục Flink Baseline): ngày 01-01 có 7.547 bản trùng, baseline thừa +7.547, bản tối ưu khớp truth.
 
-Baseline đếm cả bản gửi lại, nên phần thừa bằng đúng số bản trùng. Bản tối ưu chỉ còn lệch 0,011% và 0,005%. Phần lệch
-nhỏ còn lại do job restart 3 lần trong lúc chạy (lỗi timer, autoscaler gỡ JobManager, apply cấu hình). Sink JDBC là
-at-least-once, nên event đã ghi vào `stream_late_bookings` trước restart có thể được đếm lại trong cửa sổ khi job đọc
-lại từ checkpoint với watermark khác. Ngày 2025-12-31 là biên đầu của replay (+173).
+Baseline đếm cả bản gửi lại, nên phần thừa bằng đúng số bản trùng. Bản tối ưu khớp truth ở 2 ngày đầu, ngày 01-02
+thiếu 1 booking (0,0003%), chưa xác định nguyên nhân.
 
 Checkpoint unaligned EXACTLY_ONCE lên MinIO hoàn tất đều đặn: khoảng 1 phút một lần, 20,2 MB, cả 5 operator đều 6/6.
 

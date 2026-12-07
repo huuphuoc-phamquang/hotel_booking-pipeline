@@ -21,6 +21,7 @@ env:
   - { name: AIRFLOW__LOGGING__REMOTE_LOGGING, value: "True" }
   - { name: AIRFLOW__LOGGING__REMOTE_BASE_LOG_FOLDER, value: "s3://lake/airflow-logs" }
   - { name: AIRFLOW__LOGGING__REMOTE_LOG_CONN_ID, value: minio_landing }
+  - { name: AIRFLOW_CONN_SPARK_DEFAULT, value: "spark://k8s://https%3A%2F%2Fkubernetes.default.svc:443/?deploy-mode=cluster&namespace=data" }
 # FEAST_PG_HOST/USER/PASSWORD cho ml/feature_repo/feature_store.yaml (DAG RAG, materialize); có ở cả pod task KubernetesExecutor
 extraEnvFrom: |
   - secretRef: { name: feast-pg }

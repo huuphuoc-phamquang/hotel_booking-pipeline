@@ -8,6 +8,7 @@
 -- ===== Lakehouse (Spark SQL + Iceberg) =====
 
 -- 1) Partitioning: Silver phân vùng theo ngày tạo booking -> query lọc theo ngày chỉ đọc vài partition
+CREATE NAMESPACE IF NOT EXISTS lake.silver;   -- REST catalog (Lakekeeper) không tự tạo namespace như JDBC catalog
 CREATE TABLE IF NOT EXISTS lake.silver.stg_bookings (
     booking_id           BIGINT,
     idempotency_key      BIGINT,

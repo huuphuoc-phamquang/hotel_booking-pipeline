@@ -81,7 +81,7 @@ def load_from_feast(features: list, label_sql: str, since: str, until: str, samp
     # data versioning: ghi đè Iceberg ml.train_cancel_risk, trả snapshot_id để MLflow ghi (tái lập bằng time travel)
     from data_version import snapshot_training_set
     from pyiceberg.catalog import load_catalog
-    catalog = load_catalog("lake", type="sql", uri=os.environ["ICEBERG_CATALOG_URI"], warehouse="s3://lake/",
+    catalog = load_catalog("lake", type="rest", uri=os.environ["ICEBERG_CATALOG_URI"], warehouse="lake",
                            **{"s3.endpoint": os.environ["S3_ENDPOINT"]})
     return snapshot_training_set(catalog, df)
 

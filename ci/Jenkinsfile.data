@@ -29,7 +29,15 @@ pipeline {
         stage('Spark') {
           when { expression { params.WITH_SPARK_BUILD } }
           steps {
-            sh 'pip install -q pyspark==3.5.6 setuptools pytest && PYTHONPATH=ingestion:. pytest tests/processing/test_silver_quotes.py tests/processing/test_silver_bookings.py -q'
+            // image tools không có Java; Debian 13 chỉ còn OpenJDK 21 mà Spark 3.5 hỗ trợ tới 17 -> tải JRE 17 Temurin
+            sh '''
+              set -e
+              mkdir -p /opt/jre17
+              curl -fsSL https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jre/hotspot/normal/eclipse | tar xz -C /opt/jre17 --strip-components=1
+              export JAVA_HOME=/opt/jre17
+              pip install -q pyspark==3.5.6 setuptools pytest
+              PYTHONPATH=ingestion:. pytest tests/processing/test_silver_quotes.py tests/processing/test_silver_bookings.py -q
+            '''
           }
         }
         stage('DAG integrity') {

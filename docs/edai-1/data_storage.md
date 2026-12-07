@@ -6,34 +6,35 @@ Lakehouse dùng Iceberg, data warehouse là tầng Gold trên PostgreSQL.
 ## Lưu trữ Lakehouse (Iceberg)
 
 `warehouse/storage/optimize.sql` gồm compaction (`rewrite_data_files`), sort order và expire snapshots. Catalog
-`lake` là Iceberg JDBC catalog đặt trên chính PostgreSQL, không cần thêm service. Phần lakehouse của script chạy bằng
-`spark-sql` trên GKE.
+`lake` là Iceberg REST catalog Lakekeeper (`infra/k8s/lakekeeper-values.yaml`) với Postgres riêng; dữ liệu và metadata
+bảng nằm trên MinIO. Phần lakehouse của script chạy bằng `spark-sql` trên GKE.
 
-Compaction không có file nhỏ để gom, vì cách ghi của Iceberg đã giữ mỗi partition một file:
+Compaction không có file nhỏ để gom:
 
-- `silver.stg_bookings` sau 13 ngày MERGE của DP2 có 14 file, trung bình 6,68 MB (5.063.524 dòng). MERGE của Iceberg
-  (copy-on-write) viết lại cả partition ngày mỗi lần chạy, nên mỗi partition chỉ có một file và `rewrite_data_files`
-  gom được 0 file.
-- `silver.stg_quotes` do `silver_quotes.py` ghi cho một ngày (36.953.623 dòng) cũng chỉ ra 1 file 382,6 MB, dù job dùng
-  1.500 partition shuffle. Mặc định `write.distribution-mode = hash` của Iceberg gom dữ liệu theo partition trước khi
-  ghi, nên không sinh file nhỏ.
+- `silver.stg_bookings` sau 11 ngày MERGE của DP2 (2025-01-01 → 01-11) có 12 file, trung bình 6,94 MB (4.265.976 dòng).
+  Mỗi partition ngày đúng một file; partition 01-12 chỉ có 1.482 booking có `created_at` qua nửa đêm của ngày 01-11.
+  MERGE của Iceberg (copy-on-write) viết lại cả partition ngày mỗi lần chạy, nên không có file nhỏ để
+  `rewrite_data_files` gom.
+- `silver.stg_quotes` do `silver_quotes.py` ghi cho một ngày (36.953.623 dòng) chỉ ra 3 file, trung bình 126,5 MB, dù
+  job dùng 1.500 partition shuffle. Mặc định `write.distribution-mode = hash` của Iceberg gom dữ liệu theo partition
+  trước khi ghi, nên không sinh file nhỏ.
 
-Lợi ích đo được nằm ở z-order:
+![File theo partition của silver.stg_bookings](../images/edai-1/iceberg-bookings-files.png)
 
-| `silver.stg_quotes` | Trước | Sau zorder(`hotel_id`, `stay_date`), file 64 MB |
-|---|---|---|
-| Số file | 1 × 382,6 MB | 6 × 60,4 MB |
-| File phải đọc cho query 201 khách sạn × 2 tuần ngày ở (theo min/max trong metadata) | 1/1 (cả bảng) | 2/6 |
-| Thời gian query (lần thứ hai) | 0,73 s | 0,37 s |
-| Kết quả | 32.688 quotes | 32.688 quotes |
+*Chú thích: Output `spark-sql` trên GKE: số file, số dòng và kích thước của từng partition `created_at_day` trong `silver.stg_bookings` sau 11 ngày DP2, cùng dòng tổng.*
+
+Lợi ích đo được nằm ở z-order. `rewrite_data_files` với `zorder(hotel_id, stay_date)` và file đích 64 MB ghi lại 3 file
+của `silver.stg_quotes` thành 6 file, trung bình 62,6 MB. Với query 201 khách sạn (`hotel_id` 1000–1200) × 2 tuần ngày ở
+(01/03–14/03), số file phải đọc theo min/max giảm từ 3/3 xuống 1/6. Thời gian query lần thứ hai giảm từ 1,26 s xuống
+0,60 s, kết quả vẫn là 957 quotes.
 
 Z-order xếp các dòng gần nhau theo cả `hotel_id` lẫn `stay_date`, nên khoảng min/max của từng file hẹp lại. Nhờ đó,
-query lọc theo khách sạn và ngày ở bỏ qua được 4/6 file. Với dữ liệu cả năm (khoảng 105 GiB), số file bỏ qua được sẽ tăng
+query lọc theo khách sạn và ngày ở bỏ qua được 5/6 file. Với dữ liệu cả năm (khoảng 105 GiB), số file bỏ qua được sẽ tăng
 theo. `expire_snapshots` dọn các snapshot cũ hơn 7 ngày, với mốc tính lúc chạy (`current_timestamp() - INTERVAL 7 DAYS`).
 
 ![Iceberg trước và sau rewrite_data_files](../images/edai-1/iceberg-zorder.png)
 
-*Chú thích: So sánh bảng `silver.stg_quotes` trước và sau `rewrite_data_files` với `zorder(hotel_id, stay_date)`: từ 1 file 382,6 MB tách thành 6 file ~60,4 MB, giúp query lọc khách sạn × 2 tuần chỉ đọc 2/6 file và giảm thời gian từ 0,73 s xuống 0,37 s.*
+*Chú thích: Output `spark-sql` trên GKE: `silver.stg_quotes` trước và sau `rewrite_data_files` với `zorder(hotel_id, stay_date)` (3 file → 6 file), số file phải đọc theo min/max (3 → 1) và query lặp 2 lần mỗi bên.*
 
 <a id="edai-1-21"></a>
 ## Lưu trữ Data Warehouse (PostgreSQL Gold)

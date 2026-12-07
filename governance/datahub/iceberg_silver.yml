@@ -1,15 +1,15 @@
-# Ingest bảng Iceberg của Silver (lake.silver.stg_*) lên DataHub qua cùng JDBC catalog `lake` mà Spark dùng (bảng
-# iceberg_tables trên PostgreSQL). Tên dataset = silver.<bảng>, khớp ds_urn("iceberg:silver.<bảng>").
-# Chạy: datahub ingest -c iceberg_silver.yml   (POSTGRES_PASSWORD, MINIO_ACCESS_KEY, MINIO_SECRET_KEY, DATAHUB_GMS)
+# Ingest bảng Iceberg của Silver (lake.silver.stg_*) lên DataHub qua cùng REST catalog Lakekeeper `lake` mà Spark dùng
+# (infra/k8s/lakekeeper-values.yaml). Tên dataset = silver.<bảng>, khớp ds_urn("iceberg:silver.<bảng>").
+# Chạy: datahub ingest -c iceberg_silver.yml   (MINIO_ACCESS_KEY, MINIO_SECRET_KEY, DATAHUB_GMS, DATAHUB_TOKEN)
 source:
   type: iceberg
   config:
     env: PROD
     catalog:
-      lake:                      # trùng catalog_name Spark ghi vào iceberg_tables
-        type: sql
-        uri: postgresql+psycopg2://postgres:${POSTGRES_PASSWORD}@postgres.data.svc.cluster.local:5432/warehouse
-        warehouse: s3://lake/
+      lake:
+        type: rest
+        uri: http://lakekeeper.data.svc.cluster.local:8181/catalog
+        warehouse: lake
         s3.endpoint: http://minio.data.svc.cluster.local:9000
         s3.access-key-id: ${MINIO_ACCESS_KEY}
         s3.secret-access-key: ${MINIO_SECRET_KEY}

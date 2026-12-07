@@ -3,9 +3,9 @@
 #   - Setup agent gateway + security & policy  : jwtAuth (Keycloak realm agents), localRateLimit
 #   - MCP Gateway                              : route /mcp, mcpAuthorization theo tool và claim role của token
 #   - A2A Gateway                              : route /a2a/*, gọi agent qua gateway thay vì trực tiếp
-#   - A/B test LLM versions                    : backend LLM chia weight 90/10 giữa qwen-3b và LoRA qwen-booking-v2
-# LLM_HOST được thay lúc deploy (agents/gateway/deploy.sh): host của vLLM (tunnel Cloudflare, đổi mỗi lần tunnel khởi động lại).
-# Khoá vLLM chỉ nằm ở gateway (/secrets/vllm-key); agent chỉ cầm JWT do Keycloak cấp.
+#   - A/B test LLM versions                    : backend LLM chia weight 90/10 giữa qwen-booking (base) và LoRA qwen-booking-v1
+# LLM_HOST được thay lúc deploy (agents/gateway/deploy.sh): host của llm-d (tunnel Cloudflare, đổi mỗi lần tunnel khởi động lại).
+# Khoá LLM chỉ nằm ở gateway (/secrets/vllm-key); agent chỉ cầm JWT do Keycloak cấp.
 config:
   tracing:
     otlpEndpoint: http://jaeger-collector.monitoring.svc.cluster.local:4317
@@ -37,13 +37,13 @@ binds:
                   name: qwen-v1
                   hostOverride: LLM_HOST:443
                   provider:
-                    openAI: { model: qwen-3b }
+                    openAI: { model: qwen-booking }
               - weight: 10
                 ai:
                   name: qwen-v2
                   hostOverride: LLM_HOST:443
                   provider:
-                    openAI: { model: qwen-booking-v2 }
+                    openAI: { model: qwen-booking-v1 }
 
           # ---------- LLM chỉ bản v2 (cho policy-agent-v2 của A/B agent) ----------
           - name: llm-v2
@@ -59,7 +59,7 @@ binds:
                   name: qwen-v2-only
                   hostOverride: LLM_HOST:443
                   provider:
-                    openAI: { model: qwen-booking-v2 }
+                    openAI: { model: qwen-booking-v1 }
 
           # ---------- MCP Gateway ----------
           - name: mcp

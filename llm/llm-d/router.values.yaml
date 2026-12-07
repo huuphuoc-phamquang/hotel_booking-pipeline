@@ -1,0 +1,38 @@
+# Router llm-d (chart oci://ghcr.io/llm-d/charts/llm-d-router-standalone, bản v0): EPP chọn pod vLLM theo prefix cache +
+# tải, Envoy sidecar nhận request OpenAI ở cổng 8081 rồi hỏi EPP qua ext_proc. Gom từ guides/recipes/router/base.values.yaml
+# và guides/optimized-baseline của llm-d; tài nguyên hạ cho 1 PC (guide gốc xin 4 CPU / 8Gi cho mỗi container).
+#   kubectl apply -f https://github.com/kubernetes-sigs/gateway-api-inference-extension/releases/latest/download/v1-manifests.yaml
+#   helm upgrade --install llm-d oci://ghcr.io/llm-d/charts/llm-d-router-standalone --version v0 -n llm -f llm/llm-d/router.values.yaml
+# Endpoint: Service llm-d-epp cổng 8081 (/v1/chat/completions, /v1/models).
+router:
+  modelServers:
+    matchLabels: { llm-d.ai/guide: booking }     # = label pod trong llm/llm-d/vllm.yaml
+    targetPorts: [{ number: 8000 }]
+  inferencePool:
+    failureMode: FailOpen
+  epp:
+    replicas: 1
+    flags: { v: 2 }
+    resources:
+      requests: { cpu: 250m, memory: 512Mi }
+      limits: { memory: 2Gi }
+    pluginsConfigFile: booking-plugins.yaml
+    pluginsCustomConfig:
+      booking-plugins.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: approx-prefix-cache-producer
+        - type: inflight-load-producer
+        - type: prefix-cache-affinity-filter
+        - type: token-load-scorer
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: prefix-cache-affinity-filter
+          - pluginRef: token-load-scorer
+  proxy:
+    proxyType: envoy
+    resources:
+      requests: { cpu: 250m, memory: 256Mi }
+      limits: { memory: 1Gi }
