@@ -303,7 +303,7 @@ erDiagram
 `dim_hotel` có `valid_from_ts`, `valid_to_ts`, `is_current`, cập nhật bằng `warehouse/sql/dp2_upsert_gold.sql`.
 `tests/warehouse/test_gold_sql.py` chạy 40 ngày trên Postgres thật và xác nhận bốn điều: mỗi khách sạn có số phiên bản bằng 1 cộng
 số lần đổi giá; mỗi khách sạn có đúng một bản hiện hành; fact trỏ đúng phiên bản tại thời điểm đặt; chạy lại cùng ngày
-không làm thay đổi dữ liệu. Trên GKE, DP1–DP3 được backfill cho 2025-01-01 → 2025-01-13.
+không làm thay đổi dữ liệu. Trên GKE, DP1–DP3 được backfill cho 2025-01-01 → 2025-01-13 (lần chạy lại trên Lakekeeper backfill 11 ngày 2025-01-01 → 2025-01-11).
 
 Phân bố số phiên bản mỗi khách sạn trong `gold.dim_hotel`: 43.752 khách sạn có 1 phiên bản, 5.863 có 2,
 372 có 3, 11 có 4 và 2 có 5. Mỗi khách sạn có đúng một dòng `is_current` (partial unique index `dim_hotel_one_current`).
