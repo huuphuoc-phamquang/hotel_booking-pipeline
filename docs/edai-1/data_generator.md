@@ -5,9 +5,11 @@ bảng nhãn.
 
 ## Đặc tính dữ liệu đo được
 
-`python -m generator.profile_data` (chạy trong thư mục `ingestion/`) in ra các số dưới đây. Mẫu gồm đủ 16 shard của
-12 ngày cách nhau 30 ngày, rải đều các mùa trong năm, rồi ngoại suy ra cả năm. Với `quotes_per_cell` 580 và `conversion`
-0,01267, dữ liệu đạt khoảng 108GB. Khi sửa `config.yaml`, cần chạy lại lệnh và chụp lại ảnh.
+`python -m generator.profile_data` (chạy trong thư mục `ingestion/`) chỉ là lệnh đo nhanh cấu hình trước khi sinh dữ
+liệu đầy đủ: script lấy mẫu đủ 16 shard của 12 ngày cách nhau 30 ngày, rải đều các mùa trong năm, rồi ngoại suy ra cả
+năm. Với `quotes_per_cell` 580 và `conversion` 0,01267, dung lượng ước lượng đạt khoảng 108,2 GB; khi triển khai trên
+GKE, job `offline-generator` đã sinh thật đủ 395 ngày vào bucket `landing` trên MinIO với dung lượng đo thực tế là
+**112 GiB**. Khi sửa `config.yaml`, cần chạy lại lệnh và chụp lại ảnh.
 
 ![Output profile_data 12 ngày: dung lượng, phễu, skew](../images/edai-1/generator-profile-1.png)
 
@@ -29,7 +31,7 @@ bảng nhãn.
 >
 > Lần chạy này dùng để so phân phối trước và sau drift, không dùng để đo dung lượng. Ngày 200 thuộc mùa hè cao điểm, nên
 > cột dung lượng (ngoại suy từ 2 ngày) cao hơn thực tế. Dung lượng cả năm lấy theo bảng đầu mục, vốn dựa trên 12 ngày rải
-> đều các mùa (khoảng 108 GB), và đã được đo thật trên MinIO (111 GiB).
+> đều các mùa (khoảng 108,2 GB), và đã được sinh thật đủ 395 ngày trên MinIO (`112 GiB`).
 
 ![Output profile_data 15,200: so sánh trước và sau drift](../images/edai-1/generator-profile-drift.png)
 
