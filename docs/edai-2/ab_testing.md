@@ -9,7 +9,7 @@ policy-agent có hai bản chạy song song trong [`agents/agents-gke.yaml`](../
 
 | | policy-agent (v1) | policy-agent-v2 |
 |---|---|---|
-| ModelConfig | `default-model-config` → `/v1` của gateway (90/10 qwen-3b / LoRA) | `model-config-v2` → `/llm-v2/v1`, chỉ adapter `qwen-booking-v2` |
+| ModelConfig | `default-model-config` → `/v1` của gateway (90/10 `qwen-booking` / LoRA `qwen-booking-v1`) | `model-config-v2` → `/llm-v2/v1`, chỉ adapter `qwen-booking-v1` |
 | Prompt | trả lời ngắn gọn | tối đa 3 câu, câu cuối ghi nguồn (tool, chunk_id) |
 | Tool, HITL | 4 tool, `apply_overbooking` cần duyệt | giống v1 |
 
@@ -48,7 +48,7 @@ phần từ chối PII: model 1,5B học khuôn câu trả lời chứ không h�
 `propose_overbooking`, chính sách lấy qua RAG (`search_policy`), PII chặn ở lớp ngoài (`llm_metrics.py`); fine-tune chỉ
 nên dùng để dạy cách gọi tool và giọng trả lời.
 
-**A/B online** qua `agentgateway` trên GKE: route `/v1` ([`agents/gateway/agentgateway.yaml`](../../agents/gateway/agentgateway.yaml)) chia tỉ lệ **90/10** giữa `qwen-3b` và adapter LoRA `qwen-booking-v2` trên cùng một vLLM; đổi tỉ lệ hay rút bản mới chỉ cần sửa gateway, còn token và latency p50 được so sánh trực tiếp trên dashboard `agent-ab`.
+**A/B online** qua `agentgateway` trên GKE: route `/v1` ([`agents/gateway/agentgateway.yaml`](../../agents/gateway/agentgateway.yaml)) chia tỉ lệ **90/10** giữa bản gốc và adapter LoRA (hiện cấu hình `qwen-booking` / `qwen-booking-v1` sau khi chuyển sang router `llm-d`; lượt đo 1 giờ đầu chụp trên ảnh `agent-ab` chạy trước đó với tên `qwen-3b` / `qwen-booking-v2` trên vLLM); đổi tỉ lệ hay rút bản mới chỉ cần sửa gateway, còn token và latency p50 được so sánh trực tiếp trên dashboard `agent-ab`.
 
 Trong 1 giờ đầu sau khi bật scrape, route `/v1` có 29 request thành công: 27 tới `qwen-3b` và 2 tới
 `qwen-booking-v2` (khoảng 93/7, sát trọng số 90/10). Tính cả route `/llm-v2` của policy-agent-v2, `qwen-booking-v2`

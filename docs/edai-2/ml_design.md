@@ -7,11 +7,11 @@ README, tài liệu kỹ thuật và sơ đồ kiến trúc tổng thể của h
 
 [`README.md`](../../README.md) ở gốc repo trình bày bài toán nghiệp vụ (dự báo cancellation để tối ưu overbooking có người duyệt), cấu trúc repository, luồng dữ liệu theo ngày và liên kết tới các tài liệu chi tiết trong thư mục `docs/`. Toàn bộ file mã nguồn đều có docstring mô tả ở đầu file.
 
-Sơ đồ kiến trúc tổng thể [`booking-overbooking.drawio`](../architecture/booking-overbooking.drawio) được thiết kế theo chuẩn mỗi thành phần chính là một deployable unit, phân biệt rõ luồng dữ liệu và luồng người dùng/MLOps bằng màu sắc, đánh số riêng cho từng luồng (revenue manager 1→12, dữ liệu 1→11, MLOps 1→9).
+Sơ đồ kiến trúc tổng thể [`booking-overbooking.drawio`](../architecture/booking-overbooking.drawio) được thiết kế theo chuẩn mỗi thành phần chính là một deployable unit, phân biệt rõ từng luồng bằng màu sắc và đánh số riêng: Agent (`1→12`), Batch (`1→9`), Streaming (`1→4`), RAG (`1→3`), CI code (`1→2`) và ML (`1→10`).
 
 ![Sơ đồ kiến trúc tổng thể booking-overbooking](../architecture/booking-overbooking.png)
 
-*Chú thích: Sơ đồ kiến trúc tổng thể dạng deployable units, tách biệt bằng màu sắc và đánh số 3 luồng: Revenue Manager (1→12), luồng dữ liệu Batch/Stream (1→11) và luồng MLOps (1→9).*
+*Chú thích: Sơ đồ kiến trúc tổng thể dạng deployable units, tách biệt bằng màu sắc và đánh số 6 luồng: Agent (1→12), Batch (1→9), Streaming (1→4), RAG (1→3), CI code (1→2) và ML (1→10).*
 
 ## Design Patterns trong mã nguồn
 
