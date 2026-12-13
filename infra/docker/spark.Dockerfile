@@ -14,4 +14,6 @@ RUN set -e; cd /opt/spark/jars; M=https://repo1.maven.org/maven2; \
       echo "$(curl -fsSL $M/$j.sha1)  $f" | sha1sum -c -; chmod 644 $f; \
     done
 COPY processing/spark/ /opt/jobs/
+# silver_bookings.ensure_tables đọc DDL Silver từ file này (cạnh job)
+COPY warehouse/storage/lakehouse.sql /opt/jobs/lakehouse.sql
 USER spark

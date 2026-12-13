@@ -5,7 +5,7 @@ Lakehouse dùng Iceberg, data warehouse là tầng Gold trên PostgreSQL.
 <a id="edai-1-20"></a>
 ## Lưu trữ Lakehouse (Iceberg)
 
-`warehouse/storage/optimize.sql` gồm compaction (`rewrite_data_files`), sort order và expire snapshots. Catalog
+`warehouse/storage/lakehouse.sql` gồm compaction (`rewrite_data_files`), sort order và expire snapshots. Catalog
 `lake` là Iceberg REST catalog Lakekeeper (`infra/k8s/lakekeeper-values.yaml`) với Postgres riêng; dữ liệu và metadata
 bảng nằm trên MinIO. Phần lakehouse của script chạy bằng `spark-sql` trên GKE.
 
@@ -42,7 +42,7 @@ theo. `expire_snapshots` dọn các snapshot cũ hơn 7 ngày, với mốc tính
 `warehouse/schema/gold_schema.sql` tạo các index `fact_bookings(customer_key, booking_date)`,
 `(hotel_key, booking_date)`, `(checkin_date)`, `booking_risk(hotel_id, stay_date, scored_date)` và partial unique index
 `dim_hotel(hotel_id) WHERE is_current`. Các bảng `feat_*` dùng khoá chính (entity, `event_timestamp`).
-`warehouse/storage/optimize.sql` thêm `(hotel_key, checkin_date)` và `dim_hotel(hotel_id, hotel_key)` cho query revenue
+`warehouse/storage/warehouse_index.sql` thêm `(hotel_key, checkin_date)` và `dim_hotel(hotel_id, hotel_key)` cho query revenue
 management. Phần data warehouse của script chạy trên GKE (`gold.fact_bookings` 5,06 triệu dòng).
 
 Query đo là query của dashboard revenue management: số đêm và doanh thu của một khách sạn theo khoảng ngày
@@ -61,4 +61,4 @@ bảng lớn.
 
 ![EXPLAIN ANALYZE sau khi có index](../images/edai-1/dw-explain-after.png)
 
-*Chú thích: `EXPLAIN ANALYZE` query doanh thu của khách sạn 23059 (nhận phòng 15/01–15/02) trên `gold.fact_bookings` 5,06 triệu dòng, chạy trong 1 transaction rồi `ROLLBACK`: 189,4 ms khi bỏ 2 index của `optimize.sql`, 94,9 ms khi có index.*
+*Chú thích: `EXPLAIN ANALYZE` query doanh thu của khách sạn 23059 (nhận phòng 15/01–15/02) trên `gold.fact_bookings` 5,06 triệu dòng, chạy trong 1 transaction rồi `ROLLBACK`: 189,4 ms khi bỏ 2 index của `warehouse_index.sql`, 94,9 ms khi có index.*

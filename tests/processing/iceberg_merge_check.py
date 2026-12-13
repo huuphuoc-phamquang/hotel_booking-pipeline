@@ -1,17 +1,16 @@
 """Chạy trong image Spark của dự án (infra/docker/spark.Dockerfile, có Iceberg): dựng Silver bằng đúng 2 câu MERGE của
 silver_bookings.run_incremental theo từng ngày, so với dựng lại cả bảng từ Bronze. Gọi từ tests/processing/test_silver_bookings.py:
   spark-submit tests/processing/iceberg_merge_check.py <bronze> <warehouse>
-Catalog `lake` kiểu hadoop trên đĩa cục bộ (thay REST catalog Lakekeeper + MinIO của cluster); DDL lấy nguyên từ warehouse/storage/optimize.sql.
+Catalog `lake` kiểu hadoop trên đĩa cục bộ (thay REST catalog Lakekeeper + MinIO của cluster); DDL lấy nguyên từ warehouse/storage/lakehouse.sql (ensure_tables).
 """
 import os
-import re
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "processing", "spark"))
 from pyspark.sql import SparkSession  # noqa: E402
 
-from silver_bookings import (SILVER_COLS, dedup_bookings, merge_cancellations, merge_new_bookings,  # noqa: E402
-                             read_bookings, with_cancellations)
+from silver_bookings import (SILVER_COLS, dedup_bookings, ensure_tables, merge_cancellations,  # noqa: E402
+                             merge_new_bookings, read_bookings, with_cancellations)
 
 bronze, warehouse = sys.argv[1], sys.argv[2]
 spark = (SparkSession.builder.appName("iceberg_merge_check")
@@ -20,8 +19,7 @@ spark = (SparkSession.builder.appName("iceberg_merge_check")
          .config("spark.sql.catalog.lake.type", "hadoop")
          .config("spark.sql.catalog.lake.warehouse", warehouse)
          .getOrCreate())
-ddl = open(os.path.join(os.path.dirname(__file__), "..", "..", "warehouse", "storage", "optimize.sql"), encoding="utf-8").read()
-spark.sql(re.search(r"CREATE TABLE IF NOT EXISTS lake\.silver\.stg_bookings.*?;", ddl, re.S).group(0).rstrip(";"))
+ensure_tables(spark)
 
 booking_days = {p[3:] for p in os.listdir(f"{bronze}/raw_bookings")}
 cancel_days = {p[3:] for p in os.listdir(f"{bronze}/raw_cancellations")}

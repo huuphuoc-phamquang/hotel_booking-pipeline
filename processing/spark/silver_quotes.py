@@ -15,7 +15,7 @@ Rubric edai-1 › Processing Jobs › Spark job to handle offline data problems 
       hotel_baseline  : AQE tắt, broadcast tắt -> sort-merge join, 1 task straggler
       hotel_aqe       : AQE skewJoin mặc định, broadcast tắt -> AQE tách partition lệch
       hotel_broadcast : broadcast hotels (50k dòng) -> không shuffle quotes
-  - sink noop để đo thời gian xử lý; sink iceberg để ghi lake.silver.stg_quotes (DDL ở warehouse/storage/optimize.sql)
+  - sink noop để đo thời gian xử lý; sink iceberg để ghi lake.silver.stg_quotes (DDL ở warehouse/storage/lakehouse.sql)
 Chạy: spark-submit --py-files silver_bookings.py silver_quotes.py <mode|hotel_mode> <bronze_path> <noop|iceberg> [quotes_path]
 Proof: docs/edai-1/processing_jobs.md ghi thời gian, max/median task time, shuffle read của 3 chế độ + ảnh Spark UI.
 """
@@ -24,7 +24,7 @@ import sys
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from silver_bookings import build_spark, hot_keys, salted_join
+from silver_bookings import build_spark, ensure_tables, hot_keys, salted_join
 
 KEYS = ("hotel_id", "room_type", "stay_date")
 QUOTE_COLS = ["quote_id", "quoted_at", "hotel_id", "room_type", "stay_date", "nights", "rate_plan", "price",
@@ -81,6 +81,7 @@ if __name__ == "__main__":
     else:
         out = enrich_quotes(quotes, spark.read.parquet(f"{bronze}/raw_inventory"), mode)
     if sink == "iceberg":
+        ensure_tables(spark)
         out.writeTo("lake.silver.stg_quotes").overwritePartitions()      # chạy lại không sinh duplicate
     else:
         out.write.mode("overwrite").format("noop").save()

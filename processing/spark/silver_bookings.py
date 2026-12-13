@@ -9,11 +9,13 @@ Rubric edai-1 › Processing Jobs › Spark job to handle offline data problems:
   - Tích hợp vào data pipeline      : DAG dp2_bronze_to_gold gọi chế độ incr mỗi ngày (chỉ đọc partition dt=ds);
                                       chế độ opt dựng lại cả bảng từ Bronze (backfill, đo skew)
 Bronze là Parquet (copy nguyên từ landing), Silver là bảng Iceberg lake.silver.stg_bookings
-(tạo bởi warehouse/storage/optimize.sql); catalog `lake` cấu hình qua --conf của Connection spark_default.
+(DDL ở warehouse/storage/lakehouse.sql, ensure_tables tạo khi chưa có); catalog `lake` cấu hình ở spark_conf.py.
 Proof: docs/edai-1/processing_jobs.md (ảnh ở docs/images/edai-1/) chụp Spark UI (1 task chạy rất lâu ở baseline vs các task đều nhau sau salting).
 """
+import re
 import sys
 from datetime import date, timedelta
+from pathlib import Path
 
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
@@ -23,6 +25,16 @@ HOT_TOP_N = 20
 MAX_LEAD_DAYS = 240                       # = HORIZON_DAYS của generator/offline_gen.py: lead time dài nhất
 SILVER_COLS = ["booking_id", "idempotency_key", "customer_id", "hotel_id", "city", "stars", "room_category",
                "cancellation_policy", "channel", "created_at", "checkin", "nights", "price", "status", "cancelled_at"]
+
+
+def ensure_tables(spark: SparkSession) -> None:
+    """Tạo namespace + bảng Silver nếu chưa có, DDL lấy nguyên từ lakehouse.sql (image chép cạnh job, repo ở
+    warehouse/storage): cluster mới chạy DP2 được ngay, không cần bước tạo bảng riêng trước MERGE."""
+    here = Path(__file__).resolve().parent
+    path = next(p for p in (here / "lakehouse.sql", here.parents[1] / "warehouse" / "storage" / "lakehouse.sql")
+                if p.exists())
+    for stmt in re.findall(r"CREATE (?:NAMESPACE|TABLE) IF NOT EXISTS .*?;", path.read_text(encoding="utf-8"), re.S):
+        spark.sql(stmt.rstrip(";"))
 
 
 def build_spark(optimized: bool) -> SparkSession:
@@ -91,6 +103,7 @@ def run_optimized(spark: SparkSession, bronze: str) -> None:
     bookings = with_cancellations(spark, bronze, dedup_bookings(read_bookings(spark, f"{bronze}/raw_bookings"))).cache()
     hotels = spark.read.parquet(f"{bronze}/raw_hotels").select("hotel_id", "city", "stars")
     silver = salted_join(bookings, hotels, hot_keys(bookings, ("hotel_id",))).select(*SILVER_COLS)
+    ensure_tables(spark)
     silver.writeTo("lake.silver.stg_bookings").overwritePartitions()   # chạy lại không sinh duplicate
 
 
@@ -126,6 +139,7 @@ def merge_cancellations(spark: SparkSession, bronze: str, ds: str) -> None:
 
 def run_incremental(spark: SparkSession, bronze: str, ds: str) -> None:
     """Chỉ đọc partition dt=ds: chèn booking mới rồi áp lần huỷ trong ngày. Chạy lại cùng ds không đổi gì."""
+    ensure_tables(spark)
     merge_new_bookings(spark, bronze, ds)
     merge_cancellations(spark, bronze, ds)
 
