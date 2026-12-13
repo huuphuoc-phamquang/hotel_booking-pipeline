@@ -48,11 +48,14 @@ FROM gold.fact_bookings f
 JOIN gold.labels_cancel l USING (booking_id)
 JOIN gold.dim_customer c USING (customer_key)
 JOIN gold.dim_hotel h USING (hotel_key)
+-- until hiệu lực = min(until, ngày sau booking_date mới nhất đã nạp): lần huỷ sau ngày đó chưa vào kho, booking nhận
+-- phòng sau đó mà dùng until gốc sẽ mang nhãn 0 giả (lead dài bị ép "không huỷ")
+CROSS JOIN (SELECT least('{until}'::date, max(booking_date) + 1) AS until FROM gold.fact_bookings) u
 -- nhãn (booking_id, is_cancelled) lấy từ view gold.labels_cancel (cancelled_at, không từ status lúc chụp)
 -- cửa sổ [since, until); nhãn chỉ chắc chắn khi đã qua ngày nhận phòng trước until (huỷ chỉ xảy ra trước checkin).
 -- Dừng booking_date ở until - 90 ngày: nếu không, cuối cửa sổ chỉ còn booking lead ngắn (lead dài chưa tới checkin)
 -- và split_by_time đưa đúng phần lệch đó vào validation. 90 = LABEL_MATURITY_DAYS của dags/drift_stats.py.
-WHERE f.booking_date >= '{since}' AND f.booking_date < '{until}'::date - 90 AND f.checkin_date < '{until}'
+WHERE f.booking_date >= '{since}' AND f.booking_date < u.until - 90 AND f.checkin_date < u.until
   AND f.checkin_date > f.booking_date
   AND (f.cancelled_at IS NULL OR f.cancelled_at >= f.booking_date + 1)
 -- lấy mẫu theo booking_id (tất định, chạy lại ra cùng tập): pandas không chứa nổi cả cửa sổ 9 tháng; mod() thay
