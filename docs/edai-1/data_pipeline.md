@@ -9,7 +9,9 @@ Mọi lần chạy dưới đây diễn ra trên GKE (Airflow 2.10.5), dữ li�
 
 DP1 gồm hai DAG: `dp1_load_dims` (nạp 4 bảng danh mục) và `dp1_ingest_bronze` (`check_landing` → ingest bằng Spark trên Kubernetes → validate). Các kết nối (Connections) và biến dùng chung (Variables như `spark_image`, `landing_start_date`) được quản lý tập trung trong Airflow thay vì ghi cứng trong code. DAG tắt tự động chạy bù (`catchup=False`) và nạp dữ liệu lịch sử bằng `airflow dags backfill`; cấu trúc DAG được kiểm tra tự động qua `tests/orchestration/test_dag_integrity.py`.
 
-`dp1_load_dims` nạp 4 bảng dim. `dp1_ingest_bronze` chạy đủ 12 task (4 bảng × check → ingest → validate),
+`dp1_load_dims` chép 4 bảng danh mục (`hotels`, `hotel_changes`, `customers`, `inventory`) từ landing sang Bronze;
+DAG không có lịch, chạy tay khi danh mục đổi, vì đây là bản chụp đầy đủ chứ không chia theo ngày. Bảng dim của Gold
+(`dim_customer`, `dim_hotel` SCD2) do DP2 tạo từ các bảng Bronze này. `dp1_ingest_bronze` chạy đủ 12 task (4 bảng × check → ingest → validate),
 tất cả đều success.
 
 ![Graph DP1](../images/edai-1/airflow-dp1-graph.png)
