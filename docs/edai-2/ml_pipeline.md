@@ -34,6 +34,11 @@ Pipeline huấn luyện mô hình `cancel-risk` ([`ml/training/training_pipeline
 Cổng promote: `val_auc` ≥ 0,60, `val_calib_gap` ≤ 0,03, `val_brier` ≤ Brier bản production (số đo ở ảnh metric của run bên dưới:
 0,709 / 0,068 / 0,025). Do `val_calib_gap` vượt ngưỡng `0,03` (dữ liệu 13 ngày đầu năm 2025 còn ít nhãn huỷ muộn), pipeline tự động **không** gắn alias `production` để chặn model kém chất lượng.
 
+Bộ số trên đo trước khi sửa `LABEL_SQL`: lúc đó kho mới có 13 ngày dữ liệu nhưng `until` để mặc định `2025-06-01`, nên
+booking chưa tới ngày nhận phòng mang nhãn "không huỷ" giả (tỉ lệ huỷ trong tập chỉ 12,4%). `LABEL_SQL` nay chặn `until`
+ở ngày dữ liệu đã nạp; với 11–13 ngày dữ liệu thì chưa có booking nào đủ 90 ngày chín nhãn, nên phải nạp đủ dữ liệu rồi
+mới train lại được.
+
 Điểm rủi ro do 2 DAG ghi vào `gold.booking_risk` ([`score_bookings.py`](../../orchestration/dags/score_bookings.py)):
 `score_bookings` tự chạy sau mỗi lần materialize, chỉ chấm booking tạo trong ngày (khoảng 390 nghìn) qua KServe có
 logger cho drift-api; `rescore_active` chỉ chạy khi Jenkins promote model lên 100%, chấm lại mọi booking còn giữ phòng
