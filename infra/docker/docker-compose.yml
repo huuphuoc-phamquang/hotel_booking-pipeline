@@ -1,7 +1,7 @@
 # Rubric edai-1 › Engineering Fundamentals › "Có sử dụng Docker & Docker Compose"
 # Chạy data platform local cho booking app: MinIO (nguồn batch), Kafka (stream),
 # offline-generator và event-replayer (cùng 1 image multistage ở Dockerfile, khác lệnh chạy).
-# Secret lấy từ file .env (không commit), không viết thẳng trong compose.
+# Secret lấy từ file .env (không commit), không viết thẳng trong compose: cp infra/docker/.env.example infra/docker/.env
 services:
   minio:
     image: cgr.dev/chainguard/minio@sha256:1ec745a06a986762f89e68e855fc189f403941eff8c0a5f94767e92c8e39d3f5   # minio/minio đã rời Docker Hub
@@ -27,6 +27,10 @@ services:
       KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092   # client trong mạng compose gọi kafka:9092
     ports: ["9092:9092"]
+    healthcheck:                                    # event-replayer chỉ chạy khi broker nhận kết nối (tránh NoBrokersAvailable)
+      test: ["CMD-SHELL", "kafka-topics.sh --bootstrap-server localhost:9092 --list > /dev/null"]
+      interval: 10s
+      retries: 10
 
   offline-generator:
     build:
@@ -53,7 +57,9 @@ services:
       KAFKA_BOOTSTRAP: kafka:9092
       EVENT_DIR: /data/events
     volumes: [event-log:/data/events]               # giữ event log để replay lại y hệt
-    depends_on: [kafka]
+    depends_on:
+      kafka:
+        condition: service_healthy
 
 volumes:
   minio-data:
