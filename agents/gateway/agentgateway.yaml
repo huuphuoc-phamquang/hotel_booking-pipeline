@@ -115,6 +115,17 @@ binds:
             backends:
               - host: policy-agent-v2.kagent.svc.cluster.local:8080
 
+          # gọi thẳng bản v1: a2a-bridge gửi lượt duyệt HITL về đúng bản đang giữ task (route 50/50 không giữ phiên)
+          - name: a2a-policy-agent-v1
+            matches:
+              - path: { pathPrefix: /a2a/policy-agent-v1 }
+            policies:
+              a2a: {}
+              jwtAuth: *jwt
+              urlRewrite: { path: { prefix: / } }
+            backends:
+              - host: policy-agent.kagent.svc.cluster.local:8080
+
           # A/B agent: 50/50 giữa policy-agent (default-model-config) và policy-agent-v2 (model-config-v2, prompt v2)
           - name: a2a-policy-agent
             matches:
