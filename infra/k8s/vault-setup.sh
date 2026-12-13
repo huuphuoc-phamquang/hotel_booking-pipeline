@@ -39,6 +39,8 @@ v write auth/kubernetes/role/booking-mcp bound_service_account_names=booking-mcp
 #    duy nhất từ đó); mỗi namespace 1 role cho ServiceAccount vso-auth, chỉ đọc đúng path của namespace đó
 migrate() {   # <namespace> <Secret k8s> <path dưới secret/>
   v kv get "secret/$3" > /dev/null 2>&1 && return
+  # cluster mới chưa có Secret cũ để chép: bỏ qua (set -e sẽ dừng cả script), ghi tay bằng vault kv put secret/<path>
+  kubectl -n "$1" get secret "$2" > /dev/null 2>&1 || { echo "bỏ qua secret/$3: chưa có Secret $1/$2 để chép"; return; }
   kubectl -n "$1" get secret "$2" -o json \
     | python -c "import base64,json,sys; d=json.load(sys.stdin)['data']; print(json.dumps({'data': {k: base64.b64decode(x).decode() for k, x in d.items()}}))" \
     | v write "secret/data/$3" - > /dev/null
