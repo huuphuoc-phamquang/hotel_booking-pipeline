@@ -34,6 +34,12 @@ Pipeline huấn luyện mô hình `cancel-risk` ([`ml/training/training_pipeline
 Cổng promote: `val_auc` ≥ 0,60, `val_calib_gap` ≤ 0,03, `val_brier` ≤ Brier bản production (số đo ở ảnh metric của run bên dưới:
 0,709 / 0,068 / 0,025). Do `val_calib_gap` vượt ngưỡng `0,03` (dữ liệu 13 ngày đầu năm 2025 còn ít nhãn huỷ muộn), pipeline tự động **không** gắn alias `production` để chặn model kém chất lượng.
 
+Điểm rủi ro do 2 DAG ghi vào `gold.booking_risk` ([`score_bookings.py`](../../orchestration/dags/score_bookings.py)):
+`score_bookings` tự chạy sau mỗi lần materialize, chỉ chấm booking tạo trong ngày (khoảng 390 nghìn) qua KServe có
+logger cho drift-api; `rescore_active` chỉ chạy khi Jenkins promote model lên 100%, chấm lại mọi booking còn giữ phòng
+(khoảng 11 triệu) bằng model mới qua endpoint bulk không logger. Tách 2 DAG để lượt chấm lại hàng loạt không lọt vào
+drift-api và làm báo drift giả.
+
 ![MLflow: run và dataset train](../images/edai-2/mlflow-runs.png)
 
 *Chú thích: Giao diện MLflow UI liệt kê các experiment run kèm thẻ `Dataset` (`train`) được gắn tự động để truy vết dữ liệu huấn luyện.*
