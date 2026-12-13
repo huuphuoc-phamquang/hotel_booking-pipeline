@@ -18,11 +18,5 @@ prometheus:
       - job_name: pushgateway                # drift_monitor đẩy cancel_risk_psi / ks_p_value / calib_gap
         honor_labels: true
         static_configs: [{ targets: ["prometheus-pushgateway.monitoring:9091"] }]
-      - job_name: knative-queue-proxy        # metric theo revision của InferenceService (A/B canary)
-        kubernetes_sd_configs: [{ role: pod, namespaces: { names: [ml] } }]
-        relabel_configs:
-          - source_labels: [__meta_kubernetes_pod_container_port_name]
-            action: keep
-            regex: http-usermetric
 alertmanager:
   enabled: false
