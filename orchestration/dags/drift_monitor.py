@@ -22,14 +22,19 @@ MODEL_NAME = "cancel-risk"
 DETECTED_VAR = "cancel_risk_drift_detected"
 CURRENT_SQL = """SELECT lead_days FROM gold.fact_bookings
 WHERE booking_date > %(ds)s::date - 7 AND booking_date <= %(ds)s::date"""
-# 1 điểm / booking (lần chấm mới nhất): rescore_active chấm lại cùng version thì booking không bị tính 2 lần.
+# 1 điểm / booking, lấy lần chấm ĐẦU TIÊN: rescore_active chỉ chấm lại booking chưa huỷ, nếu lấy lần mới nhất thì nhóm
+# của bản mới toàn booking sống sót (actual ~ 0) và báo lệch calibration giả. Lần chấm đầu = lúc đặt, cả 2 bản như nhau.
 # Lọc stay_date (= checkin_date) ngay trong subquery (index booking_risk_stay): DISTINCT ON chỉ sort 7 ngày, không cả bảng.
 CALIB_SQL = """SELECT avg(r.probability), avg(l.is_cancelled)
 FROM (SELECT DISTINCT ON (booking_id) booking_id, probability, model_version FROM gold.booking_risk
       WHERE stay_date > %(ds)s::date - 7 AND stay_date <= %(ds)s::date
-      ORDER BY booking_id, scored_date DESC) r
+      ORDER BY booking_id, scored_date) r
 JOIN gold.labels_cancel l USING (booking_id)
 WHERE r.model_version = %(version)s"""
+# version KServe đang phục vụ = version của lần chấm mới nhất (predictor trả model_version theo image). Đo theo alias
+# production thì sau khi retrain đổi alias mà chưa build lại image, reference và calibration trỏ nhầm bản -> tắt cảnh báo.
+SERVING_SQL = """SELECT model_version FROM gold.booking_risk
+WHERE scored_date = (SELECT max(scored_date) FROM gold.booking_risk) LIMIT 1"""
 
 
 @dag(dag_id="drift_monitor", start_date=datetime(2025, 1, 1), schedule="@daily", catchup=False, max_active_runs=1,
@@ -44,9 +49,11 @@ def drift_monitor():
         from drift_stats import drift_report                  # scipy: chỉ import lúc chạy task, không lúc parse DAG
         from mlflow.tracking import MlflowClient
         mlflow.set_tracking_uri(Variable.get("mlflow_uri"))
-        mv = MlflowClient().get_model_version_by_alias(MODEL_NAME, "production")
-        reference = np.load(mlflow.artifacts.download_artifacts(run_id=mv.run_id, artifact_path="reference_lead_days.npy"))
         pg = PostgresHook(postgres_conn_id="warehouse")
+        served = pg.get_first(SERVING_SQL)
+        client = MlflowClient()
+        mv = client.get_model_version(MODEL_NAME, served[0]) if served else             client.get_model_version_by_alias(MODEL_NAME, "production")
+        reference = np.load(mlflow.artifacts.download_artifacts(run_id=mv.run_id, artifact_path="reference_lead_days.npy"))
         current = np.array([r[0] for r in pg.get_records(CURRENT_SQL, parameters={"ds": ds})], dtype=float)
         predicted, actual = pg.get_first(CALIB_SQL, parameters={"ds": ds, "version": str(mv.version)})
         report = drift_report(reference, current, None if predicted is None else float(predicted),
@@ -69,8 +76,10 @@ def drift_monitor():
         from drift_stats import retrain_window
         state, window = retrain_window(Variable.get(DETECTED_VAR, default_var=None, deserialize_json=True),
                                        date.fromisoformat(ds), report["retrain"], str(report["model_version"]))
-        Variable.set(DETECTED_VAR, state, serialize_json=True)
-        return [str(window[0]), str(window[1])] if window else None
+        if window is None:
+            Variable.set(DETECTED_VAR, state, serialize_json=True)
+            return None
+        return [str(window[0]), str(window[1])]    # mốc giữ tới khi retrain tạo được run (task retrain xoá)
 
     @task
     def retrain(window: list[str], ds=None) -> str:
@@ -78,6 +87,7 @@ def drift_monitor():
         run = kfp.Client(host=Variable.get("kfp_host")).create_run_from_pipeline_package(
             Variable.get("kfp_pipeline_package"), run_name=f"retrain-{ds}",
             arguments={"since": window[0], "until": window[1]})
+        Variable.delete(DETECTED_VAR)              # chỉ xoá mốc khi KFP đã nhận run: run lỗi thì lần sau thử lại
         return run.run_id
 
     # fact_bookings ngày ds phải nạp xong (DP2) trước khi đo, như dp3_offline_features
