@@ -177,6 +177,8 @@ Baseline đếm cả bản gửi lại, nên phần thừa bằng đúng số b�
 thiếu 1 booking (0,0003%), chưa xác định nguyên nhân.
 
 Checkpoint unaligned EXACTLY_ONCE lên MinIO hoàn tất đều đặn: khoảng 1 phút một lần, 20,2 MB, cả 5 operator đều 6/6.
+Exactly-once này là của state trong job; sink Kafka `payment_callbacks` đặt `AT_LEAST_ONCE` (không dùng transaction),
+nên khi job khôi phục từ checkpoint có thể phát lại callback đã gửi, bên đọc phải khử trùng theo khoá.
 
 ![Checkpoints](../images/edai-1/flink-checkpoints.png)
 
