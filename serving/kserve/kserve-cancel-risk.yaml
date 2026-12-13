@@ -3,8 +3,8 @@
 # COPY vào image (không kéo model lúc pod start) -> pod khởi động nhanh, version model = tag image.
 # Drift (ngoài phạm vi rubric edai-1/edai-2): logger gửi mọi request dạng CloudEvent tới KNative Broker, Trigger chuyển cho drift-api
 # (infra/k8s/drift-eventing.yaml).
-# A/B: Jenkins apply tag image mới + canaryTrafficPercent: 50 -> KServe giữ revision cũ làm stable, chia 50/50;
-# promote = bỏ canaryTrafficPercent, rollback = đặt 0 (cần KServe chế độ Serverless/Knative).
+# Chế độ RawDeployment (cluster không có Knative Serving): Deployment + HPA, không chia traffic canary theo %;
+# Jenkinsfile.ml đổi image = rolling update. Logger vẫn dùng Broker của Knative Eventing (cài riêng, không cần Serving).
 # Proof: `kubectl get isvc -n ml` + curl tới /v1/models/cancel-risk:predict (ảnh trong docs/images/edai-2/, mô tả ở docs/edai-2/ml_inference_service.md).
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
@@ -34,7 +34,7 @@ spec:
 ---
 # Bản không có logger cho chấm lại hàng loạt (DAG rescore_active sau promote, ~11 triệu booking đang giữ phòng): cùng
 # image với cancel-risk nhưng không gửi CloudEvent, nên drift-api không bị dồn hàng triệu request lead dài (báo drift
-# giả, nghẽn Broker). Scale về 0 khi không dùng; Jenkinsfile.ml đổi image khi promote.
+# giả, nghẽn Broker). RawDeployment không scale về 0 (HPA tối thiểu 1); Jenkinsfile.ml đổi image khi đổi model.
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
 metadata:
@@ -42,7 +42,7 @@ metadata:
   namespace: ml
 spec:
   predictor:
-    minReplicas: 0
+    minReplicas: 1
     maxReplicas: 8
     containers:
       - name: kserve-container

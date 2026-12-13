@@ -8,7 +8,7 @@ hotel × stay_date, drift_monitor so tỉ lệ huỷ dự báo với thực tế
 Chỉ chấm booking tạo trong ngày (không chấm lại mỗi ngày mọi booking sắp nhận phòng): request tới KServe khi đó có
 phân phối lead_days như lúc train, drift-api (KS) không báo drift giả do booking lead dài bị gửi tới 30 lần.
 shortcut: điểm không cập nhật khi feature của khách / khách sạn đổi sau ngày tạo; chấm lại theo lịch nếu cần.
-DAG rescore_active (Jenkinsfile.ml gọi khi promote = 100): chấm lại mọi booking còn giữ phòng bằng bản vừa promote,
+DAG rescore_active (Jenkinsfile.ml gọi sau khi deploy model mới): chấm lại mọi booking còn giữ phòng bằng bản vừa promote,
 nếu không propose_overbooking vẫn cộng điểm của bản cũ cho các đêm sắp tới tới khi booking cũ nhận phòng hết.
 Backfill quanh mốc drift (2025-06-01): online store mới, `feast materialize 2025-01-01T00:00:00 2025-05-15T00:00:00`
 rồi backfill chuỗi DP (DP3 xong -> materialize -> score, tuần tự từng ngày):
@@ -90,7 +90,7 @@ def score_bookings():
 @dag(dag_id="rescore_active", start_date=datetime(2025, 1, 1), schedule=None, catchup=False, max_active_runs=1,
      tags=["serving"])
 def rescore_active():
-    """Chấm lại booking còn giữ phòng sau khi promote (canary 100%), qua cancel-risk-bulk (không logger, drift-api
+    """Chấm lại booking còn giữ phòng sau khi deploy model mới, qua cancel-risk-bulk (không logger, drift-api
     không thấy). RESCORE_PARTS task song song, mỗi task đọc phần của mình theo khối CHUNK dòng."""
 
     @task

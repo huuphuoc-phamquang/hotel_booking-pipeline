@@ -1,14 +1,13 @@
-// CI/CD cho model cancel-risk: training pipeline (KFP) -> image KServe model-inside-image -> canary A/B.
+// CI/CD cho model cancel-risk: training pipeline (KFP) -> image KServe model-inside-image -> deploy + rescore.
 // Training pipeline (test component -> build image train -> compile KFP -> upload + tạo run qua
 // KFP API), Inference engine (kéo model alias production từ MLflow -> build image -> apply InferenceService).
-// Canary (ngoài phạm vi rubric edai-1/edai-2): CANARY_PERCENT > 0 thì revision mới nhận phần traffic đó, revision cũ là stable; 100 = promote.
+// KServe chạy RawDeployment: không canary theo %, model mới thay thẳng (rollback = trả alias production về version cũ trên MLflow rồi chạy lại job với TRAIN=false).
 pipeline {
   agent { kubernetes { yamlFile 'ci/pod-template.yaml'; defaultContainer 'tools' } }
   parameters {
     booleanParam(name: 'TRAIN', defaultValue: true, description: 'Chạy training_pipeline trên KFP')
     string(name: 'SINCE', defaultValue: '2025-01-01')
     string(name: 'UNTIL', defaultValue: '2025-10-01')
-    string(name: 'CANARY_PERCENT', defaultValue: '50', description: '0 = rollback, 100 = promote')
   }
   environment {
     REGISTRY = "asia-southeast1-docker.pkg.dev/${env.GCP_PROJECT}/booking"
@@ -24,7 +23,7 @@ pipeline {
     stage('Build image train-base') {
       steps {
         withVault([vaultSecrets: [[path: 'secret/ci/registry', secretValues: [[envVar: 'REG_KEY', vaultKey: 'json_key']]]]]) {
-          sh 'echo "$REG_KEY" | docker login -u _json_key --password-stdin https://asia-southeast1-docker.pkg.dev'
+          sh 'set +x; printenv REG_KEY | docker login -u _json_key_base64 --password-stdin https://asia-southeast1-docker.pkg.dev'
           sh 'docker build -f ml/training/Dockerfile -t $REGISTRY/ml/train-base:$TAG . && docker push $REGISTRY/ml/train-base:$TAG'
         }
       }
@@ -32,12 +31,12 @@ pipeline {
     stage('Compile + run KFP') {
       when { expression { params.TRAIN } }
       steps {
-        // component dùng BASE_IMAGE: thay tag cố định bằng tag vừa build để run chạy đúng code của commit này
-        sh "sed -i 's#registry.booking.local/ml/train-base:1.4#${REGISTRY}/ml/train-base:${TAG}#g' ml/training/training_pipeline.py"
+        // component dùng BASE_IMAGE = env TRAIN_BASE_IMAGE lúc compile: run chạy đúng image của commit này.
+        // kfp_run.py chờ run xong (fail nếu run lỗi), nên stage sau mới đọc alias production của lần train này.
         withVault([vaultSecrets: [[path: 'secret/ci/kfp', secretValues: [[envVar: 'KFP_HOST', vaultKey: 'host']]]]]) {
-          sh 'python ci/kfp_run.py --host "$KFP_HOST" --version $TAG since=$SINCE until=$UNTIL > run_id.txt'
+          sh 'TRAIN_BASE_IMAGE=$REGISTRY/ml/train-base:$TAG python ci/kfp_run.py --host "$KFP_HOST" --version $TAG since=$SINCE until=$UNTIL > run_id.txt'
         }
-        echo "KFP run ${readFile('run_id.txt').trim()} (evaluate_and_register tự gắn alias production nếu qua cổng)"
+        echo "KFP run ${readFile('run_id.txt').trim()} xong (evaluate_and_register gắn alias production nếu qua cổng)"
       }
     }
     stage('Build image KServe') {
@@ -48,25 +47,22 @@ pipeline {
         sh 'V=$(cat model_version.txt); docker build -f serving/kserve/Dockerfile --build-arg MODEL_VERSION=$V -t $REGISTRY/ml/cancel-risk:v$V . && docker push $REGISTRY/ml/cancel-risk:v$V'
       }
     }
-    stage('Canary') {
+    stage('Deploy model') {
       steps {
-        // KServe Serverless: đổi image + canaryTrafficPercent -> revision mới nhận % traffic, revision cũ giữ phần còn lại
+        // KServe RawDeployment (cluster không có Knative Serving): không chia traffic theo %, đổi image = rolling update
+        // của Deployment. Model production không đổi (lần train không qua cổng) thì giữ nguyên, không rescore.
         sh '''
-          V=$(cat model_version.txt)
-          # JSON patch (không phải merge): merge patch thay cả mảng containers, mất args
-          kubectl -n ml patch isvc cancel-risk --type json -p "[
-            {\"op\": \"replace\", \"path\": \"/spec/predictor/containers/0/image\", \"value\": \"$REGISTRY/ml/cancel-risk:v$V\"},
-            {\"op\": \"add\", \"path\": \"/spec/predictor/canaryTrafficPercent\", \"value\": ${CANARY_PERCENT}}]"
-          kubectl -n ml wait isvc/cancel-risk --for=condition=Ready --timeout=300s
-          kubectl -n ml get isvc cancel-risk -o jsonpath='{.status.components.predictor.traffic}'
-          # promote: booking đang giữ phòng còn điểm của bản cũ, chấm lại bằng bản mới cho propose_overbooking,
-          # qua cancel-risk-bulk (không logger) để drift-api không nhận cả loạt
-          if [ "${CANARY_PERCENT}" = "100" ]; then
-            kubectl -n ml patch isvc cancel-risk-bulk --type json -p "[
-              {\"op\": \"replace\", \"path\": \"/spec/predictor/containers/0/image\", \"value\": \"$REGISTRY/ml/cancel-risk:v$V\"}]"
-            kubectl -n ml wait isvc/cancel-risk-bulk --for=condition=Ready --timeout=300s
-            kubectl -n data exec deploy/airflow-scheduler -- airflow dags trigger rescore_active
-          fi
+          V=$(cat model_version.txt); IMG=$REGISTRY/ml/cancel-risk:v$V
+          CUR=$(kubectl -n ml get isvc cancel-risk -o jsonpath='{.spec.predictor.containers[0].image}')
+          if [ "$CUR" = "$IMG" ]; then echo "cancel-risk đã chạy v$V, bỏ qua deploy"; exit 0; fi
+          for s in cancel-risk cancel-risk-bulk; do
+            # JSON patch (không phải merge): merge patch thay cả mảng containers, mất args
+            kubectl -n ml patch isvc $s --type json -p "[
+              {\"op\": \"replace\", \"path\": \"/spec/predictor/containers/0/image\", \"value\": \"$IMG\"}]"
+            kubectl -n ml wait isvc/$s --for=condition=Ready --timeout=300s
+          done
+          # booking đang giữ phòng còn điểm của bản cũ: chấm lại bằng bản mới qua cancel-risk-bulk (không logger)
+          kubectl -n data exec deploy/airflow-scheduler -- airflow dags trigger rescore_active
         '''
       }
     }
