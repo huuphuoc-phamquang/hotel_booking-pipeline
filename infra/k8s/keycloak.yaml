@@ -1,6 +1,7 @@
 # Keycloak cấp JWT cho agent (client_credentials); agentgateway kiểm chữ ký, issuer, audience và claim role.
-# shortcut: start-dev + H2 trong pod, realm nạp lại từ ConfigMap mỗi lần khởi động (không giữ trạng thái); cần
-# start --optimized + Postgres + TLS khi có người dùng thật, hoặc khi đổi realm bằng UI.
+# shortcut: start-dev + H2, cần start --optimized + Postgres + TLS khi có người dùng thật.
+# H2 nằm trên PVC keycloak-data: pod khởi động lại (node spot bị thu hồi) vẫn giữ realm và cặp khoá ký, JWT đã cấp không
+# thành 401. --import-realm chỉ nạp realm khi chưa có (lần đầu); đổi client thì xoá PVC hoặc sửa trên UI.
 # Secret keycloak-clients (KEYCLOAK_ADMIN_PASSWORD, *_SECRET) do agents/gateway/deploy.sh tạo, không nằm trong repo.
 apiVersion: v1
 kind: Namespace
@@ -23,15 +24,24 @@ data:
       ]
     }
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: keycloak-data, namespace: auth }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata: { name: keycloak, namespace: auth }
 spec:
   replicas: 1
+  strategy: { type: Recreate }               # PVC RWO: pod cũ phải nhả ổ trước khi pod mới gắn
   selector: { matchLabels: { app: keycloak } }
   template:
     metadata: { labels: { app: keycloak } }
     spec:
+      securityContext: { fsGroup: 1000 }      # user keycloak (uid 1000) ghi được vào PVC
       initContainers:
         # Dựng realm đầy đủ (mapper aud + role) từ danh sách client gọn ở trên
         - name: render-realm
@@ -79,9 +89,11 @@ spec:
             limits: { cpu: "1", memory: 1Gi }
           volumeMounts:
             - { name: realm, mountPath: /opt/keycloak/data/import }
+            - { name: data, mountPath: /opt/keycloak/data/h2 }   # DB dev-file của start-dev
       volumes:
         - { name: realm-src, configMap: { name: agents-realm } }
         - { name: realm, emptyDir: {} }
+        - { name: data, persistentVolumeClaim: { claimName: keycloak-data } }
 ---
 apiVersion: v1
 kind: Service
