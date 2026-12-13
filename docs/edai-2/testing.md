@@ -65,11 +65,11 @@ Chạy kiểm thử (`pytest tests/serving -k idempotent`): cả 2 property test
 
 *Chú thích: Kết quả chạy `pytest tests/serving -k idempotent --hypothesis-show-statistics` (Python 3.12, cục bộ): cả 2 property test (`test_predict_tool_idempotent`, `test_cancel_risk_idempotent`) vượt qua `50` ví dụ sinh ngẫu nhiên mỗi test, 0 lỗi.*
 
-Ngoài ra, kiểm thử symbolic execution bằng `hypothesis-crosshair` (`@settings(backend="crosshair", max_examples=15)`) cho hàm `limit` trong [`serving/mcp_server/overbooking.py`](../../serving/mcp_server/overbooking.py) đạt **15/15 ví dụ, 0 lỗi phản chứng** (`0 <= K <= rooms`).
+Ngoài ra, kiểm thử symbolic execution bằng `hypothesis-crosshair` (`@settings(backend="crosshair", max_examples=15)`, [`tests/serving/test_overbooking_crosshair.py`](../../tests/serving/test_overbooking_crosshair.py)) cho hàm `limit` trong [`serving/mcp_server/overbooking.py`](../../serving/mcp_server/overbooking.py) chạy qua (`PASSED`, không có phản chứng) cho bất biến `0 <= K <= số booking đang giữ phòng` (`limit` không nhận số phòng).
 
 ![Hypothesis với backend CrossHair trên overbooking.limit](../images/edai-2/crosshair-hypothesis.png)
 
-*Chú thích: Kiểm chứng bằng Symbolic Execution (`hypothesis-crosshair`) trên `overbooking.limit`: vượt qua `15/15` ví dụ với 0 phản chứng cho bất biến `0 <= K <= rooms`.*
+*Chú thích: `pytest tests/serving/test_overbooking_crosshair.py -v` (Python 3.12, WSL): `test_limit_bounded_by_bookings` với backend CrossHair (`max_examples=15`) `PASSED` cho bất biến `0 <= K <= len(probs)`.*
 
 <a id="edai-2-32"></a>
 ## Kiểm thử tải (Load Test) Web API với Locust
