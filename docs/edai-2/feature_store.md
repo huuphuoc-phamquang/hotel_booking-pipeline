@@ -55,7 +55,7 @@ Số entity trên `feast_online`, tích luỹ qua các lần materialize:
 
 ## Chọn TTL cho từng FeatureView
 
-Code định nghĩa tại [`ml/feature_repo/features.py`](../../ml/feature_repo/features.py). `ttl` là độ cũ tối đa của một dòng feature khi đọc từ online/offline store (khác với cửa sổ tổng hợp `90d` / `7d` / `1h`):
+Code định nghĩa tại [`ml/feature_repo/features.py`](../../ml/feature_repo/features.py). `ttl` là độ cũ tối đa của một dòng feature (khác với cửa sổ tổng hợp `90d` / `7d` / `1h`). Feast áp `ttl` khi lấy dữ liệu offline và khi materialize; online store PostgreSQL **không** lọc theo `ttl` lúc đọc, nên dòng cũ vẫn được trả về (ví dụ ở `mcp_server.md`). Vì dữ liệu chạy theo giờ giả lập, hệ thống không kiểm độ tươi theo giờ máy khi đọc online:
 
 | FeatureView | Entity | TTL | Lý do chọn |
 |---|---|---|---|
