@@ -70,7 +70,7 @@ Kiểm thử bằng [`agents/gateway/check.sh`](../../agents/gateway/check.sh): 
 <a id="edai-2-6"></a>
 ## Benchmark và tối ưu model server
 
-Benchmark được thực hiện với công cụ `vllm bench serve` (workload 512 token đầu vào với 256 token tiền tố chung, 128 token đầu ra, không phát sinh lỗi):
+Benchmark được thực hiện với công cụ `vllm bench serve` (workload 768 token đầu vào gồm 256 token tiền tố chung + 512 token ngẫu nhiên, 128 token đầu ra, không phát sinh lỗi):
 
 ### 1. Thử nghiệm trên laptop GPU RTX 2000 Ada 8 GB (so sánh cấu hình)
 
