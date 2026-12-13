@@ -1,5 +1,6 @@
 # MCP bridge cho coordinator-agent gọi agent con qua A2A Gateway (/a2a/<agent>/).
 # Code nạp từ ConfigMap a2a-bridge-code (agents/gateway/a2a_bridge.py); token lấy từ Secret mcp-token-coordinator.
+#   kubectl -n agents create configmap a2a-bridge-code --from-file=agents/gateway/a2a_bridge.py \n#     --dry-run=client -o yaml | kubectl apply -f - && kubectl apply -f infra/k8s/a2a-bridge.yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:

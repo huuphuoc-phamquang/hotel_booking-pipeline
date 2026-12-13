@@ -74,5 +74,5 @@ spec:
       {{- if .Values.feastRepo }}
       volumes:
         - name: feature-repo
-          configMap: { name: feature-repo }         # infra/k8s/feast.yaml: features.py + feature_store.yaml
+          configMap: { name: feature-repo }         # kubectl -n agents create configmap feature-repo --from-file=ml/feature_repo/
       {{- end }}
