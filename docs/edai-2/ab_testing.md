@@ -45,7 +45,7 @@ base từ chối cả 2 câu, v1b từ chối 1, v1 lặp lại số thẻ và b
 
 Quyết định: giữ v1, không promote v1b (kém hơn v1 ở phần tính K). Cả hai bản fine-tune đều bịa chính sách và kém base ở
 phần từ chối PII: model 1,5B học khuôn câu trả lời chứ không học phép tính hay dữ kiện. Vì vậy K lấy từ tool
-`propose_overbooking`, chính sách lấy qua RAG (`search_policy`), PII chặn ở lớp ngoài (`llm_metrics.py`); fine-tune chỉ
+`propose_overbooking`, chính sách lấy qua RAG (`search_policy`), PII cần chặn ở lớp ngoài (`llm_metrics.py`, chưa nằm trên đường gọi của agent, xem observability.md); fine-tune chỉ
 nên dùng để dạy cách gọi tool và giọng trả lời.
 
 **A/B online** qua `agentgateway` trên GKE: route `/v1` ([`agents/gateway/agentgateway.yaml`](../../agents/gateway/agentgateway.yaml)) chia tỉ lệ **90/10** giữa bản gốc và adapter LoRA (hiện cấu hình `qwen-booking` / `qwen-booking-v1` sau khi chuyển sang router `llm-d`; lượt đo 1 giờ đầu chụp trên ảnh `agent-ab` chạy trước đó với tên `qwen-3b` / `qwen-booking-v2` trên vLLM); đổi tỉ lệ hay rút bản mới chỉ cần sửa gateway, còn token và latency p50 được so sánh trực tiếp trên dashboard `agent-ab`.

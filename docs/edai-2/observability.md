@@ -9,7 +9,7 @@ Metric của Web API, telemetry hệ thống, log, trace, telemetry cho LLM và 
 booking-mcp dùng `prometheus-fastapi-instrumentator` để đo req/s, số request, lỗi và latency; ServiceMonitor của chart
 cho Prometheus scrape `/metrics`. Dashboard `observability/dashboards/booking-apis.json` hiển thị các metric này.
 
-Locust (`tests/load/locustfile.py`, 20 user, 5 phút) gọi `POST /v1/cancel-risk`: khoảng 47 req/s, hơn 21 nghìn request,
+Locust (`tests/load/locustfile.py`, 20 user, khoảng 8 phút theo đồ thị) gọi `POST /v1/cancel-risk`: khoảng 47 req/s, hơn 21 nghìn request,
 latency p95 khoảng 96 ms, không có lỗi 5xx (panel 5xx không có series nào).
 
 ![Grafana: Booking APIs](../images/edai-2/grafana-booking-apis.png)
@@ -78,9 +78,9 @@ Airflow DP2 ra đúng log của `silver_bookings`, `stage_gold`, `upsert_gold`.
 <a id="edai-2-50"></a>
 ## Telemetry cho LLM (token, TTFT, PII blocking)
 
-[`llm_proxy.py`](../../observability/llm_proxy.py) và [`llm_metrics.py`](../../observability/llm_metrics.py) (11/11 unit test, coverage 100%) bọc lớp proxy trước `agentgateway` → vLLM để xuất metric Prometheus lên dashboard [`llm-agents.json`](../../observability/dashboards/llm-agents.json): token vào/ra, TTFT, round-trip và chặn PII (thẻ qua kiểm tra Luhn, CCCD, SĐT — loại trừ mã đặt phòng `BK-*`).
+[`llm_proxy.py`](../../observability/llm_proxy.py) và [`llm_metrics.py`](../../observability/llm_metrics.py) (11/11 unit test, coverage 100%) chạy thành proxy riêng (`Deployment/llm-proxy`, namespace `gateway`) để xuất metric Prometheus lên dashboard [`llm-agents.json`](../../observability/dashboards/llm-agents.json): token vào/ra, TTFT, round-trip và chặn PII (thẻ qua kiểm tra Luhn, CCCD, SĐT — loại trừ mã đặt phòng `BK-*`).
 
-Kiểm thử thực tế trên GKE: prompt chứa PII bị chặn ngay (`HTTP 400`), còn request hợp lệ đi qua thành công (`200 OK`) và hiển thị đủ 4 panel trên Grafana.
+Kiểm thử thực tế trên GKE bằng cách gọi thẳng `llm-proxy`: prompt chứa PII bị chặn ngay (`HTTP 400`), còn request hợp lệ đi qua thành công (`200 OK`) và hiển thị đủ 4 panel trên Grafana. Proxy chưa nằm trên đường gọi LLM của agent (ModelConfig của kagent trỏ thẳng `agentgateway:3000/v1`), và hiện bỏ trường `tools` / `stream` của request, nên muốn chặn PII cho agent phải sửa proxy hỗ trợ tool calling rồi mới đặt vào giữa.
 
 ![Grafana: Telemetry cho LLM (Token/s, TTFT p95, Round-trip p95, PII blocked)](../images/edai-2/grafana-llm-metrics.png)
 
