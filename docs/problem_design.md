@@ -192,12 +192,13 @@ Vòng đời của model được thiết kế quanh sự kiện này:
 2. **Chờ nhãn chín rồi mới retrain.** Nếu retrain ngay sau mốc drift, tập train vẫn gần như toàn dữ liệu trước drift
    và v2 có xu hướng giống v1. Cần khoảng 120 ngày sau mốc: 30 ngày booking sau drift cộng 90 ngày cho nhãn chín.
 3. **Train v2** bằng cùng pipeline trên dữ liệu sau mốc drift, qua cổng promote, build image KServe mới. DAG
-   `score_bookings` chấm booking mới bằng v2; `rescore_active` (chạy tay) chấm lại các booking còn giữ phòng.
+   `score_bookings` chấm booking mới bằng v2; `rescore_active` (Jenkinsfile.ml gọi sau khi deploy model mới) chấm lại các booking còn giữ phòng.
 4. **So v1 với v2** bằng ground truth (mục 7): lệch calibration, Brier so với p thật và sai số K.
 
-Mốc drift được biết trước nên retrain v2 là bước chạy tay. Phát hiện drift tự động (kiểm định KS theo thời gian thực
-ở `drift-api`, PSI hằng ngày ở DAG `drift_monitor`) và canary 50/50 giữa hai phiên bản không thuộc rubric edai-1,
-edai-2; code của chúng vẫn nằm trong repo nhưng không triển khai.
+Mốc drift được biết trước nên trong thí nghiệm retrain v2 là bước chạy tay. Phát hiện drift tự động vẫn được triển khai
+trên GKE (ngoài rubric edai-1, edai-2): kiểm định KS theo thời gian thực ở `drift-api` (nhận request qua Knative
+Eventing) và PSI, calibration hằng ngày ở DAG `drift_monitor`, có thể tự gọi KFP retrain. KServe chạy RawDeployment nên
+không có canary chia traffic giữa hai phiên bản.
 
 ## 7. Đánh giá bằng ground truth
 
@@ -239,7 +240,7 @@ câu hỏi cho policy-agent và data-agent; các agent gọi tool qua agentgatew
 - **Dữ liệu giả lập.** Mọi kết quả phụ thuộc công thức nhãn của generator. Ưu điểm là có ground truth để chấm; hạn chế
   là chưa kiểm chứng trên dữ liệu thật.
 - **Không định giá.** Phần tối ưu giá đã được cắt khỏi phạm vi; hệ thống chỉ có một model `cancel-risk`.
-- **Không tự động hoá vòng đời model.** Không phát hiện drift tự động, không canary giữa hai phiên bản model (mục 6);
+- **Vòng đời model tự động một phần.** Có phát hiện drift và retrain tự động (mục 6), nhưng không canary giữa hai phiên bản model;
   A/B chỉ áp cho agent và phiên bản LLM trên nền tảng LLM.
 - **Một PostgreSQL dùng chung.** Trên môi trường demo GKE, một pod PostgreSQL (2 CPU, 8Gi RAM, PVC 200Gi,
   `infra/k8s/storage.yaml`) đồng thời phục vụ Gold (~140 triệu dòng), offline và online store của Feast, pgvector,
