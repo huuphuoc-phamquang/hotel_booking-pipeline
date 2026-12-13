@@ -96,7 +96,8 @@ open('ml/drift_api/reference/MODEL_VERSION', 'w').write(mv.version)"'''
                          --set image.repository=$REGISTRY/$3 --set image.tag=$TAG --set replicaCount=${API_REPLICAS:-2} $4 \
                          --atomic --timeout 5m; }   # API_REPLICAS: biến toàn cục của Jenkins (JCasC), quota thấp thì 1
             if [ "$WITH_DRIFT_API" = true ]; then
-              deploy drift-api ml ml/drift-api "--set env.MODEL_VERSION=$(cat ml/drift_api/reference/MODEL_VERSION)"
+              # replicaCount=1 (đè API_REPLICAS): cửa sổ KS 500 mẫu nằm trong RAM 1 pod, 2 pod thì mỗi pod thấy nửa luồng
+              deploy drift-api ml ml/drift-api "--set env.MODEL_VERSION=$(cat ml/drift_api/reference/MODEL_VERSION) --set replicaCount=1"
             fi
             deploy booking-mcp agents agents/booking-mcp
           '''
