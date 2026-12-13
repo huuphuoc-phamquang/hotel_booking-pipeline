@@ -7,12 +7,16 @@ Terraform dựng hạ tầng GKE; Ansible cấu hình VM.
 
 `infra/terraform/modules/{network,gke,registry,budget}` và `infra/terraform/envs/dev` dựng VPC với Cloud NAT, GKE với node
 private, pool CPU spot, pool GPU L4 (tối thiểu 0 node), Artifact Registry và cảnh báo ngân sách. Hạ tầng được dựng bằng
-`terraform apply` trong `infra/terraform/envs/dev` (project `hotel-booking-edai`, asia-southeast1).
+`terraform apply` trong `infra/terraform/envs/dev` (project `hotel-booking-edai2`, asia-southeast1).
 
 Chạy lại `terraform apply` báo `No changes`: hạ tầng thật khớp code, không có thay đổi tay
-ngoài Terraform. Output gồm cluster `booking-ai` và registry `asia-southeast1-docker.pkg.dev/hotel-booking-edai/booking`.
+ngoài Terraform. Output gồm cluster `booking-ai` và registry `asia-southeast1-docker.pkg.dev/hotel-booking-edai2/booking`.
 State quản lý 13 tài nguyên và 2 data source (4 API, budget, VPC, subnet, router, Cloud NAT, cluster GKE, 2 node pool,
 Artifact Registry).
+
+Hai ảnh dưới chụp ở thời điểm đó. Sau này code thêm pool `spark-spot` (HCL hiện khai báo 3 node pool, 14 tài nguyên),
+còn cluster đang chạy chỉ còn pool `cpu-spot`, nên plan hiện tại sẽ không còn `No changes`. VM `cicd-vm` và firewall
+`booking-cicd-allow` (mục Ansible bên dưới) tạo ngoài Terraform.
 
 
 ![terraform apply](../images/edai-2/terraform-apply.png)
