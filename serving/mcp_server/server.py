@@ -66,6 +66,7 @@ mcp = FastMCP("booking-tools", stateless_http=True, streamable_http_path="/",
 http = httpx.AsyncClient(timeout=5.0)
 tracer = trace.get_tracer("booking-mcp")
 _embedder = None
+_embedder_lock = asyncio.Lock()
 
 
 class BookingFeatures(BaseModel):
@@ -248,8 +249,10 @@ async def search_policy(question: str, top_k: int = 4) -> list[Chunk]:
     try:
         global _embedder
         if _embedder is None:                    # nạp model 1 lần, không nạp lại mỗi request
-            from sentence_transformers import SentenceTransformer
-            _embedder = await asyncio.to_thread(SentenceTransformer, "BAAI/bge-m3")
+            async with _embedder_lock:           # 2 request đầu cùng lúc: chỉ 1 lần nạp ~2,2 GB, tránh OOM pod 4Gi
+                if _embedder is None:
+                    from sentence_transformers import SentenceTransformer
+                    _embedder = await asyncio.to_thread(SentenceTransformer, "BAAI/bge-m3")
         # encode chạy CPU vài chục ms: đưa ra thread để không chặn event loop (các request khác vẫn chạy)
         vec = (await asyncio.to_thread(_embedder.encode, question, normalize_embeddings=True)).tolist()
         # API Feast này là sync -> chạy trong thread để không chặn event loop
