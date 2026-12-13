@@ -168,6 +168,9 @@ spec:
       - Xác suất huỷ của booking, chính sách huỷ/hoàn tiền, đề xuất hoặc áp dụng bán vượt: gọi delegate_policy_agent.
       Câu hỏi gồm cả hai loại thì gọi lần lượt cả hai tool. Mỗi tool chỉ nhận đúng phần câu hỏi của nó, giữ nguyên mã số
       và ngày, không thêm yêu cầu người dùng không hỏi. Câu tổng hợp chỉ dùng thông tin tool trả về.
+      Nếu delegate_policy_agent trả về [CẦN DUYỆT]: nêu nội dung cần duyệt và hỏi người dùng Approve hay Reject, chưa tự
+      quyết. Lượt sau người dùng trả lời thì gọi lại delegate_policy_agent với decision='approve' (đồng ý) hoặc 'reject'
+      (từ chối), giữ nguyên agent, task_id, context_id đã nhận.
     tools:
       - type: McpServer
         mcpServer:
