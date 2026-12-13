@@ -8,7 +8,8 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-import drift_api
+pytest.importorskip("alibi_detect")             # drift-api cài riêng ml/drift_api/requirements.txt
+import drift_api  # noqa: E402
 
 RNG = np.random.default_rng(0)
 REF = RNG.gamma(2, 10, 5000)                     # lead time ~ gamma(2, 10) như generator

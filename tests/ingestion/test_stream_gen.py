@@ -5,10 +5,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from generator.offline_gen import (CITIES, apply_schema_version, gen_bookings, gen_dims, gen_quotes,
+pytest.importorskip("minio")                    # generator cài riêng ingestion/requirements.txt
+from generator.offline_gen import (CITIES, apply_schema_version, gen_bookings, gen_dims, gen_quotes,  # noqa: E402
                                    landing_partitions, load_config)
-from generator import stream_gen
-from generator.stream_gen import gen_events, gen_quote_events, window_ms
+from generator import stream_gen  # noqa: E402
+from generator.stream_gen import gen_events, gen_quote_events, window_ms  # noqa: E402
 
 DAY = 86_400_000
 

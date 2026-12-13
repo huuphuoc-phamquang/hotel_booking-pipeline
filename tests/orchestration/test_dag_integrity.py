@@ -9,7 +9,9 @@ Chạy trong image apache/airflow:2.10.5-python3.12 (Airflow không chạy trên
 import os
 
 import pytest
-from airflow.models import DagBag
+
+pytest.importorskip("airflow")                  # chạy trong image Airflow (ci/test_dags.sh)
+from airflow.models import DagBag  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
