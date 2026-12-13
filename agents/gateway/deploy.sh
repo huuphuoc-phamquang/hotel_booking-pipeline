@@ -40,8 +40,13 @@ token() {
   curl -sf -d grant_type=client_credentials -d client_id="$1" -d client_secret="$secret" \
     http://localhost:18080/realms/agents/protocol/openid-connect/token | python -c "import json,sys;print(json.load(sys.stdin)['access_token'])"
 }
-apply_secret() { kubectl -n kagent create secret generic "$1" --from-literal="$2=$3" --dry-run=client -o yaml | kubectl apply -f -; }
+apply_secret() { kubectl -n "${4:-kagent}" create secret generic "$1" --from-literal="$2=$3" --dry-run=client -o yaml | kubectl apply -f -; }
 apply_secret llm-api api_key "$(token kagent)"                        # ModelConfig: Bearer <JWT> tới /v1 của gateway
 apply_secret mcp-token-data Authorization "Bearer $(token data-agent)"
 apply_secret mcp-token-policy Authorization "Bearer $(token policy-agent)"
+# coordinator: RemoteMCPServer /mcp-a2a (kagent) và a2a-bridge gọi /a2a/<agent>/ (agents) dùng cùng 1 JWT
+coord="Bearer $(token coordinator-agent)"
+apply_secret mcp-token-coordinator Authorization "$coord"
+kubectl create namespace agents --dry-run=client -o yaml | kubectl apply -f -
+apply_secret mcp-token-coordinator Authorization "$coord" agents
 echo "xong: gateway http://agentgateway.gateway.svc.cluster.local:3000 -> $host"
