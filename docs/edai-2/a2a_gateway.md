@@ -17,6 +17,10 @@ Kiểm thử bằng [`agents/gateway/check.sh`](../../agents/gateway/check.sh): 
 
 Luồng điều phối đi theo chuỗi: `coordinator-agent` → `agentgateway (/mcp-a2a)` → `a2a-bridge` → `agentgateway (/a2a/<agent>/)` → sub-agent đích, giữ nguyên `trace.id` xuyên suốt trên Jaeger và trả về `HTTP 200`.
 
+Chặng `coordinator-agent` → `a2a-bridge` là lời gọi tool MCP; chặng `a2a-bridge` → sub-agent mới là A2A: JSON-RPC 2.0
+`message/send` với Message (`role`, `messageId`, `parts` loại `text`), kết quả là Task có `status.state` và `artifacts`.
+Khi `apply_overbooking` cần người duyệt, Task dừng ở trạng thái `input-required` của A2A (HITL).
+
 ![Luồng điều phối A2A từ coordinator-agent qua agentgateway trên Jaeger](../images/edai-2/a2a-coordinator-via-gateway.png)
 
 *Chú thích: Trace phân tán trên Jaeger chứng minh lời gọi A2A đi vòng đúng qua gateway: `coordinator-agent` → `agentgateway (/mcp-a2a)` → `a2a-bridge` → `agentgateway (/a2a/*)` → sub-agent (`HTTP 200`, giữ nguyên `trace.id`).*
