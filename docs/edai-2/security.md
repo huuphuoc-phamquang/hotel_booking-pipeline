@@ -32,8 +32,8 @@ Toàn bộ secret của `booking-mcp` (DSN warehouse, Feast, OTLP) được chuy
 
 ## Service-to-service mTLS & AuthorizationPolicy (Istio)
 
-Namespace `ml` bật `istio-injection=enabled`, áp dụng [`infra/k8s/istio-authz.yaml`](../../infra/k8s/istio-authz.yaml) (`PeerAuthentication` chế độ `STRICT` và `AuthorizationPolicy` chỉ cho `knative-eventing` gọi `drift-api`, chỉ `agents/sa/booking-mcp` gọi `cancel-risk`). Khi gọi thử từ pod không được cấp quyền trong `ml`, Envoy trả **`HTTP/1.1 403 Forbidden`** (`RBAC: access denied`):
+Namespace `ml` bật `istio-injection=enabled`, áp dụng [`infra/k8s/istio-authz.yaml`](../../infra/k8s/istio-authz.yaml) (`AuthorizationPolicy` chỉ cho `agents/sa/booking-mcp` gọi `cancel-risk` và `cancel-risk-bulk`). Khi gọi thử từ pod không được cấp quyền, Envoy trả **`HTTP/1.1 403 Forbidden`** (`RBAC: access denied`). Ảnh chụp lúc còn chế độ `STRICT` và policy cho `drift-api`; nay mTLS chuyển `PERMISSIVE` và bỏ policy `drift-api`, vì Broker Knative và Prometheus không có sidecar nên `STRICT` chặn luôn CloudEvent tới `drift-api` và lượt scrape metric:
 
 ![Istio AuthorizationPolicy trả 403 RBAC: access denied](../images/edai-2/istio-authz-403.png)
 
-*Chú thích: Kiểm thử Istio `AuthorizationPolicy`: khi gọi tới `cancel-risk` hoặc `drift-api` từ một pod không có quyền trong namespace `ml`, Envoy sidecar chặn ngay với **`HTTP/1.1 403 Forbidden` (`RBAC: access denied`)**.*
+*Chú thích: Kiểm thử Istio `AuthorizationPolicy` (cấu hình cũ): gọi tới `cancel-risk` hoặc `drift-api` từ một pod không có quyền trong namespace `ml`, Envoy sidecar chặn ngay với **`HTTP/1.1 403 Forbidden` (`RBAC: access denied`)**.*

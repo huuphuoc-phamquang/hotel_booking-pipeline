@@ -1,6 +1,8 @@
-# Service mesh (ngoài phạm vi rubric edai-1/edai-2, giữ làm cấu hình bảo mật): mTLS bắt buộc trong namespace ml, và
-# chỉ đúng service account được gọi từng service.
-# Proof: kubectl exec từ 1 pod khác gọi cancel-risk / drift-api -> 403 (RBAC: access denied).
+# Service mesh (ngoài phạm vi rubric edai-1/edai-2, giữ làm cấu hình bảo mật): chỉ booking-mcp (có sidecar, danh tính
+# mTLS cluster.local/ns/agents/sa/booking-mcp) được gọi InferenceService cancel-risk / cancel-risk-bulk.
+# PERMISSIVE thay vì STRICT: Broker Knative (mt-broker-filter gửi CloudEvent tới drift-api) và Prometheus không có
+# sidecar, STRICT sẽ chặn cả hai. Không đặt AuthorizationPolicy cho drift-api vì lý do đó (Broker không có danh tính).
+# Proof: kubectl exec từ 1 pod khác gọi cancel-risk -> 403 (RBAC: access denied); booking-mcp gọi -> 200.
 apiVersion: security.istio.io/v1
 kind: PeerAuthentication
 metadata:
@@ -8,7 +10,7 @@ metadata:
   namespace: ml
 spec:
   mtls:
-    mode: STRICT
+    mode: PERMISSIVE
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -28,14 +30,14 @@ spec:
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
-  name: drift-api-only-from-broker
+  name: cancel-risk-bulk-only-from-booking-mcp
   namespace: ml
 spec:
   selector:
     matchLabels:
-      app: drift-api
+      serving.kserve.io/inferenceservice: cancel-risk-bulk
   action: ALLOW
   rules:
     - from:
         - source:
-            namespaces: ["knative-eventing"]
+            principals: ["cluster.local/ns/agents/sa/booking-mcp"]   # rescore_active gọi qua booking-mcp (bulk=true)
