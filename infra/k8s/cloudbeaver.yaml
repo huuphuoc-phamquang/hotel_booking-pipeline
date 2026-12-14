@@ -1,5 +1,5 @@
 # CloudBeaver (DBeaver Web UI) trên GKE (namespace data): xem ER Diagram thật và truy vấn trực tiếp
-# PostgreSQL warehouse (schema gold, feast_online, iceberg_tables) ngay trong cluster.
+# PostgreSQL warehouse (schema gold, feast_online) ngay trong cluster.
 # Truy cập: kubectl -n data port-forward svc/cloudbeaver 8978:8978 -> http://localhost:8978
 # Tài khoản đăng nhập: admin / mật khẩu POSTGRES_PASSWORD trong secret data-secrets.
 apiVersion: v1
