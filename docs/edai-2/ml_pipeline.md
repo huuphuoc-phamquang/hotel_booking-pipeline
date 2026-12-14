@@ -24,7 +24,7 @@ Pipeline huấn luyện mô hình `cancel-risk` ([`ml/training/training_pipeline
 
 ![Job train-cancel-risk hoàn thành 4 step trên GKE và bảng Iceberg ml.train_cancel_risk trong Postgres](../images/edai-2/ml-run-steps.png)
 
-*Chú thích: Kết quả chạy `ml/run_steps.py` (`train-cancel-risk`) hoàn thành 4 step và tạo thành công bảng phiên bản dữ liệu Iceberg `ml.train_cancel_risk` trong PostgreSQL.*
+*Chú thích: Kết quả chạy `ml/run_steps.py` (`train-cancel-risk`) hoàn thành 4 step và tạo thành công bảng phiên bản dữ liệu Iceberg `ml.train_cancel_risk` (lúc chụp dùng catalog JDBC trên PostgreSQL; nay bảng đã đăng ký sang Lakekeeper).*
 
 <a id="edai-2-14"></a>
 ## Theo dõi thí nghiệm, model registry và versioning dữ liệu với MLflow

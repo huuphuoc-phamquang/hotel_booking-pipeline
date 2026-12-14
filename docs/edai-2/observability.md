@@ -110,11 +110,11 @@ Một client MCP gọi thẳng booking-mcp 300 vòng, mỗi vòng 3 tool (`predi
 
 ## Giám sát Drift và Cancel-Risk API (`cancel-risk-ml`)
 
-Dashboard [`cancel-risk-ml.json`](../../observability/dashboards/cancel-risk-ml.json) hiển thị p-value KS của `drift-api`, `PSI` và `calib_gap` từ `drift_monitor` (PushGateway), cùng request/s, latency p95, lỗi 5xx và lượng CloudEvent qua Knative Broker:
+Dashboard [`cancel-risk-ml.json`](../../observability/dashboards/cancel-risk-ml.json) hiển thị p-value KS của `drift-api`, `PSI` và `calib_gap` từ `drift_monitor` (PushGateway) cùng lượng CloudEvent qua Knative Broker. Ảnh chụp lúc dashboard còn 3 panel request/s, latency p95 và lỗi 5xx theo revision; 3 panel này đọc metric của Knative Serving, mà KServe chạy RawDeployment nên luôn rỗng và đã bị gỡ:
 
 ![Grafana: dashboard cancel-risk-ml](../images/edai-2/grafana-cancel-risk-ml.png)
 
-*Chú thích: Dashboard Grafana `cancel-risk-ml` hiển thị đồng thời p-value KS (`drift-api`), `PSI`, `calib_gap` (từ `drift_monitor`), RPS, p95 latency và CloudEvent qua Knative Broker.*
+*Chú thích: Dashboard Grafana `cancel-risk-ml` (bản cũ, còn panel RPS và p95 latency) hiển thị p-value KS (`drift-api`), `PSI`, `calib_gap` (từ `drift_monitor`) và CloudEvent qua Knative Broker.*
 
 ![Airflow: DAG drift_monitor chạy trên dữ liệu 2025-01-13](../images/edai-2/airflow-drift-monitor.png)
 
