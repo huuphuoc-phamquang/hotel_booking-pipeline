@@ -96,8 +96,10 @@ def rescore_active():
     @task
     def as_of_date():
         from airflow.providers.postgres.hooks.postgres import PostgresHook
-        return str(PostgresHook(postgres_conn_id="warehouse").get_first(
-            "SELECT max(scored_date) FROM gold.booking_risk")[0])
+        as_of = PostgresHook(postgres_conn_id="warehouse").get_first("SELECT max(scored_date) FROM gold.booking_risk")[0]
+        if as_of is None:                       # str(None) = "None" sẽ thành lỗi SQL khó hiểu ở task rescore
+            raise ValueError("gold.booking_risk chưa có điểm nào: chạy score_bookings trước rescore_active")
+        return str(as_of)
 
     @task
     def rescore(part: int, as_of: str) -> int:

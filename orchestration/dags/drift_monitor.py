@@ -33,8 +33,10 @@ JOIN gold.labels_cancel l USING (booking_id)
 WHERE r.model_version = %(version)s"""
 # version KServe đang phục vụ = version của lần chấm mới nhất (predictor trả model_version theo image). Đo theo alias
 # production thì sau khi retrain đổi alias mà chưa build lại image, reference và calibration trỏ nhầm bản -> tắt cảnh báo.
-SERVING_SQL = """SELECT model_version FROM gold.booking_risk
-WHERE scored_date = (SELECT max(scored_date) FROM gold.booking_risk) LIMIT 1"""
+# Ngày deploy model mới, cùng scored_date có cả điểm bản cũ (score_bookings) lẫn bản mới (rescore_active): lấy version
+# lớn nhất của ngày đó (= bản đang phục vụ), bỏ dòng NULL.
+SERVING_SQL = """SELECT max(model_version::int)::text FROM gold.booking_risk
+WHERE scored_date = (SELECT max(scored_date) FROM gold.booking_risk) AND model_version IS NOT NULL"""
 
 
 @dag(dag_id="drift_monitor", start_date=datetime(2025, 1, 1), schedule="@daily", catchup=False, max_active_runs=1,
@@ -52,7 +54,9 @@ def drift_monitor():
         pg = PostgresHook(postgres_conn_id="warehouse")
         served = pg.get_first(SERVING_SQL)
         client = MlflowClient()
-        mv = client.get_model_version(MODEL_NAME, served[0]) if served else             client.get_model_version_by_alias(MODEL_NAME, "production")
+        # get_first trả (None,) khi chưa có điểm nào: tuple khác rỗng vẫn là True nên phải kiểm phần tử
+        mv = client.get_model_version(MODEL_NAME, served[0]) if served and served[0] else \
+            client.get_model_version_by_alias(MODEL_NAME, "production")
         reference = np.load(mlflow.artifacts.download_artifacts(run_id=mv.run_id, artifact_path="reference_lead_days.npy"))
         current = np.array([r[0] for r in pg.get_records(CURRENT_SQL, parameters={"ds": ds})], dtype=float)
         predicted, actual = pg.get_first(CALIB_SQL, parameters={"ds": ds, "version": str(mv.version)})
