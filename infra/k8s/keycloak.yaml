@@ -13,9 +13,11 @@ metadata: { name: agents-realm, namespace: auth }
 data:
   # Mỗi agent 1 client: aud=agentgateway, claim role=<tên client> cho mcpAuthorization.
   # shortcut: token sống 30 ngày vì kagent chỉ nhận khoá tĩnh (Secret); agents/gateway/deploy.sh cấp lại token khi chạy.
+  # Keycloak cắt exp theo ssoSessionMaxLifespan (mặc định 10 giờ) nên phải nâng cả 2 giá trị session lên 30 ngày.
   agents-realm.json: |
     {
       "realm": "agents", "enabled": true, "accessTokenLifespan": 2592000,
+      "ssoSessionMaxLifespan": 2592000, "ssoSessionIdleTimeout": 2592000,
       "clients": [
         {"clientId": "kagent", "secret": "${KAGENT_SECRET}", "role": "llm"},
         {"clientId": "data-agent", "secret": "${DATA_AGENT_SECRET}", "role": "data-agent"},
