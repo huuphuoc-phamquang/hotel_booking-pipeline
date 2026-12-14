@@ -74,6 +74,8 @@ def load_from_feast(features: list, label_sql: str, since: str, until: str, samp
     store = FeatureStore(repo_path="/feature_repo")
     import os
     labels = pd.read_sql(label_sql.format(since=since, until=until, sample_pct=sample_pct), os.environ["WAREHOUSE_DSN"])
+    if labels.empty:   # chặn trước khi ghi đè ml.train_cancel_risk bằng snapshot rỗng
+        raise ValueError(f"Không có booking chín nhãn trong [{since}, {until}): kho cần > 90 ngày dữ liệu sau since")
     df = store.get_historical_features(entity_df=labels, features=features).to_df()
     # không dropna: bỏ khách mới làm lệch tập train; điền thiếu y như mcp_server (`or 0`)
     df["has_customer_history"] = (df["bookings_90d"].fillna(0) > 1).astype(int)
@@ -95,8 +97,11 @@ def split_by_time(data: Input[Dataset], train: Output[Dataset], valid: Output[Da
     import pandas as pd
     df = pd.read_parquet(data.path).sort_values("event_timestamp")
     cut = df["event_timestamp"].quantile(0.8)
-    df[df["event_timestamp"] <= cut].to_parquet(train.path)
-    df[df["event_timestamp"] > cut].to_parquet(valid.path)
+    tr, va = df[df["event_timestamp"] <= cut], df[df["event_timestamp"] > cut]
+    if va.empty:       # event_timestamp theo ngày: vài ngày dữ liệu thì quantile = max, validation rỗng
+        raise ValueError(f"Validation rỗng: chỉ {df['event_timestamp'].nunique()} ngày dữ liệu, cần thêm ngày chín nhãn")
+    tr.to_parquet(train.path)
+    va.to_parquet(valid.path)
 
 
 @dsl.component(base_image=BASE_IMAGE)
