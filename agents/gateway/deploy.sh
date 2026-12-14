@@ -49,6 +49,10 @@ coord="Bearer $(token coordinator-agent)"
 apply_secret mcp-token-coordinator Authorization "$coord"
 kubectl create namespace agents --dry-run=client -o yaml | kubectl apply -f -
 apply_secret mcp-token-coordinator Authorization "$coord" agents
-# a2a-bridge đọc token qua env (chỉ lúc pod khởi động): token mới thì phải restart, không thì gọi /a2a/* bị 401
+# a2a-bridge và các agent kagent đọc token qua env (OPENAI_API_KEY <- Secret llm-api) chỉ lúc pod khởi động:
+# token mới thì phải restart, không thì gọi gateway bị 401 khi token cũ hết hạn
 if kubectl -n agents get deploy/a2a-bridge >/dev/null 2>&1; then kubectl -n agents rollout restart deploy/a2a-bridge; fi
+for a in data-agent policy-agent policy-agent-v2 coordinator-agent; do
+  if kubectl -n kagent get deploy/$a >/dev/null 2>&1; then kubectl -n kagent rollout restart deploy/$a; fi
+done
 echo "xong: gateway http://agentgateway.gateway.svc.cluster.local:3000 -> $host"
