@@ -1,6 +1,7 @@
 # Jenkins Configuration as Code (plugin configuration-as-code), nạp lúc Jenkins khởi động.
 # ${GKE_TOKEN}, ${GKE_CA}, ${VAULT_TOKEN}: biến môi trường của container, Ansible đặt từ extra-vars (không vào repo).
 jenkins:
+{% if gke_server %}
   clouds:
     - kubernetes:
         name: gke
@@ -12,6 +13,7 @@ jenkins:
         jenkinsUrl: "http://{{ ansible_default_ipv4.address }}:8080"
         webSocket: true
         containerCapStr: "3"
+{% endif %}
   globalNodeProperties:
     - envVars:
         env:
@@ -55,6 +57,15 @@ jobs:
               }
               scriptPath(path)
             }
+          }
+        }
+      }
+      // ML: không poll SCM, TRAIN mặc định true thì mỗi commit sẽ kích 1 lần train KFP ~1 giờ; chạy tay khi cần
+      pipelineJob('cancel-risk-ml') {
+        definition {
+          cpsScm {
+            scm { git { remote { url('{{ repo_url }}') }; branch('*/main') } }
+            scriptPath('ci/Jenkinsfile.ml')
           }
         }
       }
