@@ -86,7 +86,7 @@ binds:
               urlRewrite: { path: { prefix: /mcp } }
               mcpAuthorization:
                 rules:
-                  - 'mcp.tool.name in ["delegate_data_agent", "delegate_policy_agent"] && jwt.role == "coordinator-agent"'
+                  - 'mcp.tool.name in ["delegate_data_agent", "delegate_policy_agent", "resolve_policy_approval"] && jwt.role == "coordinator-agent"'
             backends:
               - mcp:
                   targets:

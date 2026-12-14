@@ -168,13 +168,14 @@ spec:
       - Xác suất huỷ của booking, chính sách huỷ/hoàn tiền, đề xuất hoặc áp dụng bán vượt: gọi delegate_policy_agent.
       Câu hỏi gồm cả hai loại thì gọi lần lượt cả hai tool. Mỗi tool chỉ nhận đúng phần câu hỏi của nó, giữ nguyên mã số
       và ngày, không thêm yêu cầu người dùng không hỏi. Câu tổng hợp chỉ dùng thông tin tool trả về.
-      Nếu delegate_policy_agent trả về [CẦN DUYỆT]: nêu nội dung cần duyệt và hỏi người dùng Approve hay Reject, chưa tự
-      quyết. Lượt sau người dùng trả lời thì gọi lại delegate_policy_agent với decision='approve' (đồng ý) hoặc 'reject'
-      (từ chối), giữ nguyên agent, task_id, context_id đã nhận.
+      Nếu delegate_policy_agent trả về [CẦN DUYỆT] kèm mã: nêu lời gọi cần duyệt rồi gọi resolve_policy_approval với
+      đúng mã đó và decision='approve' (người dùng muốn áp dụng) hoặc 'reject'. Hệ thống sẽ hỏi người dùng bấm duyệt trước
+      khi tool chạy; không tự kết luận là đã áp dụng.
     tools:
       - type: McpServer
         mcpServer:
           apiGroup: kagent.dev
           kind: RemoteMCPServer
           name: booking-tools-coordinator
-          toolNames: [delegate_data_agent, delegate_policy_agent]
+          toolNames: [delegate_data_agent, delegate_policy_agent, resolve_policy_approval]
+          requireApproval: [resolve_policy_approval]   # HITL: kagent chờ người bấm duyệt, LLM không tự duyệt thay

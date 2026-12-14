@@ -17,7 +17,7 @@ pipeline {
     REGISTRY = "asia-southeast1-docker.pkg.dev/${env.GCP_PROJECT}/booking"   // Artifact Registry (infra/terraform/modules/registry)
     TAG      = "${env.GIT_COMMIT.take(7)}"
     // test của booking-mcp, drift_monitor, LLM telemetry, finetune; drift-api test riêng trong venv
-    API_TESTS = "tests/serving tests/observability tests/orchestration/test_drift_stats.py tests/llm"
+    API_TESTS = "tests/serving tests/observability tests/orchestration/test_drift_stats.py tests/llm tests/agents"
   }
   stages {
     stage('Test') {
@@ -121,6 +121,11 @@ open('ml/drift_api/reference/MODEL_VERSION', 'w').write(mv.version)"'''
       when { expression { params.WITH_AGENTS } }
       steps {
         dir('.') {
+          // a2a-bridge (tool delegate_* / resolve_policy_approval của coordinator) chạy code từ ConfigMap
+          sh '''
+            kubectl -n agents create configmap a2a-bridge-code --from-file=agents/gateway/a2a_bridge.py               --dry-run=client -o yaml | kubectl apply -f -
+            kubectl -n agents rollout restart deploy/a2a-bridge
+          '''
           sh 'kubectl apply -f build/agents.yaml'
           // agentregistry v0.4.0 (infra/k8s/agentregistry-values.yaml); card lấy từ kagent controller trong cluster
           sh '''
