@@ -32,20 +32,24 @@ spec:
   substrate:
     workerPoolRef: { name: agents-warm }
 ---
-# Agent (cả sandbox lẫn thường) chỉ được gọi agentgateway và DNS; mọi đường ra khác bị chặn
+# Pod agent (cả sandbox lẫn thường, nhãn managed-by=kagent) chỉ được gọi agentgateway, kagent-controller (lưu phiên)
+# và DNS; mọi đường ra khác bị chặn. Không chọn {} để khỏi chặn luôn kagent-controller / UI (cần API server, Postgres).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: agents-egress-only-gateway
   namespace: kagent
 spec:
-  podSelector: {}
+  podSelector: { matchLabels: { app.kubernetes.io/managed-by: kagent } }
   policyTypes: [Egress]
   egress:
     - to:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: gateway } }
-          podSelector: { matchLabels: { app.kubernetes.io/name: agentgateway } }
+          podSelector: { matchLabels: { app: agentgateway } }      # = nhãn trong infra/k8s/agentgateway.yaml
       ports: [{ port: 3000, protocol: TCP }]
+    - to:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: kagent, app.kubernetes.io/component: controller } }
+      ports: [{ port: 8083, protocol: TCP }]
     - to:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
           podSelector: { matchLabels: { k8s-app: kube-dns } }
