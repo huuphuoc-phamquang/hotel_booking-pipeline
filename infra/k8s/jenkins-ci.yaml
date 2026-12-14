@@ -97,3 +97,28 @@ kind: RoleBinding
 metadata: { name: jenkins-deployer-kagent, namespace: kagent }
 roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: jenkins-deployer-kagent }
 subjects: [{ kind: ServiceAccount, name: jenkins-deployer, namespace: ci }]
+---
+# ClusterRole edit/admin không gồm CRD của KServe và Flink Operator: Jenkinsfile.ml patch InferenceService (ml),
+# Jenkinsfile.data apply FlinkDeployment (data)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: jenkins-deployer-serving }
+rules:
+  - apiGroups: [serving.kserve.io]
+    resources: [inferenceservices]
+    verbs: [create, get, list, patch, update, watch]
+  - apiGroups: [flink.apache.org]
+    resources: [flinkdeployments]
+    verbs: [create, get, list, patch, update, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: jenkins-deployer-serving, namespace: ml }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: jenkins-deployer-serving }
+subjects: [{ kind: ServiceAccount, name: jenkins-deployer, namespace: ci }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: jenkins-deployer-serving, namespace: data }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: jenkins-deployer-serving }
+subjects: [{ kind: ServiceAccount, name: jenkins-deployer, namespace: ci }]
