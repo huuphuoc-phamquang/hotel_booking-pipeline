@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 pyspark = pytest.importorskip("pyspark")
+pytest.importorskip("minio")                    # generator.offline_gen cần minio
 sys.path.insert(0, "processing/spark")
 
 from generator.offline_gen import gen_dims, gen_inventory, gen_quotes, load_config  # noqa: E402

@@ -176,6 +176,9 @@ def test_metrics_count_requests(client):
 def test_tracing_setup(monkeypatch):
     """setup_tracing gắn FastAPI + httpx instrumentation và span feast.online không lỗi (exporter không cần chạy)."""
     pytest.importorskip("opentelemetry.instrumentation.fastapi")
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+    # exporter OTLP thật trỏ localhost:4317: lúc kết thúc pytest báo UNAVAILABLE -> thay bằng exporter trong RAM
+    monkeypatch.setattr("opentelemetry.exporter.otlp.proto.grpc.trace_exporter.OTLPSpanExporter", InMemorySpanExporter)
     server.setup_tracing()
     assert getattr(server.app, "_is_instrumented_by_opentelemetry", False)
 
